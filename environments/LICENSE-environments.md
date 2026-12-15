@@ -8,7 +8,7 @@ While the code in this repository is licensed under the GNU GPLv3, the environme
 
 These images are proprietary and protected by international copyright laws. Unauthorized reproduction, distribution, modification, or use of these images is strictly prohibited except as Meshtastic LLC permits in writing.
 
-Each image is rendered from a scene modeled by the scripts here. The Meshtastic name, logo and Chirpy that appear in them are subject to Meshtastic's [licensing and trademark guidelines](https://meshtastic.org/docs/legal/licensing-and-trademark/), and the device models to [models/LICENSE-models.md](../models/LICENSE-models.md).
+Each image is rendered from a scene modeled by the scripts here. The Meshtastic name, logo and Chirpy that appear in them are subject to Meshtastic's [licensing and trademark guidelines](https://meshtastic.org/docs/legal/licensing-and-trademark/), and the device models to [models/LICENSE-models.md](../models/LICENSE-models.md). The Meshtastic Solutions mark on the tent's plaque is a trademark of Meshtastic Solutions, under the same guidelines.
 
 ## Other people's work
 
