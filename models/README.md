@@ -98,6 +98,19 @@ radio's live screen on the model, and the name carries into the GLBs
 for Android. Give one to every device with a display. A hand-tuned model can
 name its own `[[part]]` `Screen` instead.
 
+`panel` says what the display is: `"oled"`, `"tft"` or `"eink"`, taken from the
+device's firmware variant. `light` is the color of its light: an OLED's pixels
+or a TFT's backlight (white unless given), or an e-paper frontlight (none unless
+given). With a `panel`, `Screen` gets a material of its own, also named
+`Screen`, that shows the display switched on and blank: a TFT glows faintly
+with its backlight and frontlit e-paper with its frontlight, while an OLED
+stays dark and plain e-paper only reflects. The material carries
+`display = { panel, light, on, off }` in its custom data, and in `extras` in
+the GLB, where `on` and `off` are the colors of a set and a clear pixel for an
+app coloring a one-bit picture of an OLED or e-paper screen. A TFT has neither;
+the radio sends its colors. A `[screen]` with no `bbox` describes a `[[part]]`
+named `Screen`.
+
 `[materials]` entries take `color`, `roughness`, `metallic`, `opacity` and
 `emissive` (a fraction of the color, so dim viewer lighting can't wash it out).
 An entry named `c_<hex>` overrides the material picked for that fill color.

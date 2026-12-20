@@ -30,9 +30,9 @@ SUPERSAMPLE = 3
 
 
 def triangles(path):
-    """World-space triangles and their linear base colors from every mesh in the GLB."""
+    """World-space triangles with their linear base colors and glow from every mesh in the GLB."""
     scene = trimesh.load(path, force="scene")
-    tris, colors = [], []
+    tris, colors, glows = [], [], []
     for name in scene.graph.nodes_geometry:
         transform, geom_name = scene.graph[name]
         mesh = scene.geometry[geom_name]
@@ -44,9 +44,12 @@ def triangles(path):
             color = np.asarray(factor[:3], dtype=float)
             if color.max() > 1:
                 color = color / 255.0
+        glow = getattr(material, "emissiveFactor", None)
+        glow = np.zeros(3) if glow is None else np.asarray(glow, dtype=float)
         tris.append(v[mesh.faces])
         colors.append(np.tile(color, (len(mesh.faces), 1)))
-    return np.concatenate(tris), np.concatenate(colors)
+        glows.append(np.tile(glow, (len(mesh.faces), 1)))
+    return np.concatenate(tris), np.concatenate(colors), np.concatenate(glows)
 
 
 def basis(direction):
@@ -62,7 +65,7 @@ def basis(direction):
 
 
 def render(path, out, size=600, view="three-quarter"):
-    tris, colors = triangles(path)
+    tris, colors, glows = triangles(path)
     lo, hi = tris.reshape(-1, 3).min(0), tris.reshape(-1, 3).max(0)
     center, extent = (lo + hi) / 2, (hi - lo).max()
     right, up, forward = basis(VIEWS.get(view, VIEWS["three-quarter"]))
@@ -71,11 +74,11 @@ def render(path, out, size=600, view="three-quarter"):
     normals = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     lengths = np.linalg.norm(normals, axis=1)
     keep = lengths > 1e-14
-    tris, colors, normals = tris[keep], colors[keep], normals[keep] / lengths[keep, None]
+    tris, colors, glows, normals = tris[keep], colors[keep], glows[keep], normals[keep] / lengths[keep, None]
     light = -forward + 0.6 * up + 0.5 * right
     light /= np.linalg.norm(light)
     lambert = np.abs(normals @ light)
-    shade = np.clip(colors * (FILL + KEY * lambert)[:, None], 0, 1)
+    shade = np.clip(colors * (FILL + KEY * lambert)[:, None] + glows, 0, 1)
     shade = shade ** (1 / 2.2)  # linear to sRGB, near enough for review
 
     px = size * SUPERSAMPLE

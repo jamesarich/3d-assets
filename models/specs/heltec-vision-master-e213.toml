@@ -20,3 +20,5 @@ h = 2.5
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [627.77, 840.45, 1385.94, 1201.53]
+# Panel: firmware variants/esp32s3/heltec_vision_master_e213.
+panel = "eink"

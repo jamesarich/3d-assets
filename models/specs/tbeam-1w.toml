@@ -60,3 +60,5 @@ material = "whip"
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [33.72, 121.25, 206.02, 214.65]
+# Panel: firmware variants/esp32s3/t-beam-1w (USE_SH1106). Pixel color isn't published; white in LILYGO's product photos (https://lilygo.cc/products/t-beam-1w).
+panel = "oled"

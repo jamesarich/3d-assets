@@ -222,3 +222,9 @@ material = "screw"
 center_mm = [14.0, 28.0, -11.25]
 size_mm = [1.6, 1.6, 0.3]
 radius_mm = 0.8
+
+# What the Screen part above is.
+[screen]
+# Panel: firmware variants/esp32s3/ELECROW-ThinkNode-M2 (USE_SH1106). Pixel color isn't published. Blue in one review photo (https://www.cnx-software.com/wp-content/uploads/2025/07/Meshtastic-messaging-ThinkNode-M1-M2.webp) and in Elecrow's render; the hex is by eye.
+panel = "oled"
+light = "#4da6ff"

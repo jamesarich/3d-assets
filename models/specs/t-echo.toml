@@ -22,3 +22,6 @@ end = [168.65, 0.8]
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [57.08, 335.98, 166.28, 446.49]
+# Panel and frontlight: firmware variants/nrf52840/t-echo (PIN_EINK_EN). The light's color isn't published; white assumed.
+panel = "eink"
+light = "#ffffff"

@@ -21,3 +21,5 @@ h = 2.5
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [712.79, 826.99, 1398.58, 1163.37]
+# Panel: firmware variants/esp32s3/heltec_wireless_paper.
+panel = "eink"

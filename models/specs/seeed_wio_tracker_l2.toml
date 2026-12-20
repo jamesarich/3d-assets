@@ -568,3 +568,5 @@ confidence = "estimated from photos"
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [76.9, 347.08, 511.21, 677.78]
+# Panel: firmware variants/esp32s3/seeed_wio_tracker_L2 (LGFX_WIO_TRACKER_L2).
+panel = "tft"

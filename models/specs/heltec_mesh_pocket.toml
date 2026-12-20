@@ -15,3 +15,5 @@ front_edge_radius_mm = 2.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [439.49, 398.62, 764.36, 562.19]
+# Panel: firmware variants/nrf52840/heltec_mesh_pocket.
+panel = "eink"

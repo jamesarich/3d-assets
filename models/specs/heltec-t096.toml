@@ -21,3 +21,5 @@ h = 3.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [195.17, 84.35, 492.93, 256.84]
+# Panel: firmware variants/nrf52840/heltec_mesh_node_t096 (ST7735, TFT_BL).
+panel = "tft"

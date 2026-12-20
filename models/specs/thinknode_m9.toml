@@ -120,3 +120,5 @@ confidence = "estimated from photos"
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [54.49, 113.26, 372.22, 347.64]
+# Panel: firmware variants/esp32s3/ELECROW-ThinkNode-M9 (ST7789_BL).
+panel = "tft"

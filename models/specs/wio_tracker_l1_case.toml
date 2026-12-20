@@ -408,3 +408,5 @@ radius_mm = 0.75
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [627.92, 619.34, 800.07, 714.24]
+# Panel: firmware variants/nrf52840/seeed_wio_tracker_L1 (USE_SSD1306). "White monochrome OLED" per the panel Seeed's wiki links, https://www.seeedstudio.com/1-3inch-OLED-128-64-White-FPC-p-6614.html, and white in one review photo (https://adrelien.com/content/images/size/w1200/2025/07/IMG_2498-1.jpeg).
+panel = "oled"

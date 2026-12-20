@@ -39,3 +39,5 @@ role = "skip"
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [99.98, 274.5, 440.11, 430.45]
+# Panel: firmware variants/esp32s3/tlora-pager (ST7796, TFT_BL).
+panel = "tft"

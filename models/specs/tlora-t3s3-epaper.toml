@@ -29,3 +29,5 @@ h = 2.5
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [743.59, 890.2, 1490.25, 1281.31]
+# Panel: firmware variants/esp32s3/tlora_t3s3_epaper.
+panel = "eink"

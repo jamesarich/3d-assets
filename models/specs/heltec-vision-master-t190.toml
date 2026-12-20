@@ -20,3 +20,5 @@ h = 3.5
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [676.15, 804.6, 1418.94, 1200.63]
+# Panel: firmware variants/esp32s3/heltec_vision_master_t190 (ST7789, VTFT_LEDA).
+panel = "tft"

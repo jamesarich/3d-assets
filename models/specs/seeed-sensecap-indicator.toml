@@ -152,3 +152,5 @@ radius_mm = 1.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [10.07, 12.04, 82.07, 84.04]
+# Panel: firmware variants/esp32s3/seeed-sensecap-indicator (ST7701, TFT_BL).
+panel = "tft"
