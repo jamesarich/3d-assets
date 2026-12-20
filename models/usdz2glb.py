@@ -7,7 +7,9 @@
 
 Each USDZ is a set of triangulated meshes with a UsdPreviewSurface material.
 The GLB keeps the mesh names, the PBR factors, each material's glow, Y up and meters, and carries the
-layer metadata (copyright, dimensions, source image) in asset.extras.
+layer metadata (copyright, dimensions, source image) in asset.extras. Prims
+with their own translate and scale (the Face anchor and its parts) stay nodes
+with that translation and scale, so apps can pose them; the rest are baked.
 
 usage: usdz2glb.py <in.usdz>... --out <dir>
 """
@@ -21,7 +23,7 @@ import sys
 import numpy as np
 import pygltflib
 import trimesh
-from pxr import Gf, Usd, UsdGeom, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
 
 
 def material_factors(prim):
@@ -48,7 +50,36 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
     assert UsdGeom.GetStageUpAxis(stage) == "Y", src
     assert UsdGeom.GetStageMetersPerUnit(stage) == 1.0, src
     scene = trimesh.Scene()
+    trs = {}  # node name -> (translation, scale) for prims that keep their own transform
+
+    def posed_parent(prim):
+        p = prim.GetParent()
+        while p and p.GetPath() != Sdf.Path.absoluteRootPath:
+            if p.GetName() in trs:
+                return p.GetName()
+            p = p.GetParent()
+        return None
+
+    def own_trs(prim):
+        ops = {op.GetOpType(): op.Get() for op in UsdGeom.Xformable(prim).GetOrderedXformOps()}
+        if not ops:
+            return None
+        assert set(ops) <= {UsdGeom.XformOp.TypeTranslate, UsdGeom.XformOp.TypeScale}, prim.GetPath()
+        t = [float(c) for c in ops.get(UsdGeom.XformOp.TypeTranslate, (0, 0, 0))]
+        sc = [float(c) for c in ops.get(UsdGeom.XformOp.TypeScale, (1, 1, 1))]
+        return t, sc
+
+    def matrix(t, sc):
+        m = np.diag([*sc, 1.0])
+        m[:3, 3] = t
+        return m
+
     for prim in stage.Traverse():
+        posed = own_trs(prim) if prim.IsA(UsdGeom.Xformable) else None
+        if posed and not prim.IsA(UsdGeom.Mesh):
+            trs[prim.GetName()] = posed
+            scene.graph.update(frame_from=posed_parent(prim) or scene.graph.base_frame,
+                               frame_to=prim.GetName(), matrix=matrix(*posed))
         if not prim.IsA(UsdGeom.Mesh):
             continue
         mesh = UsdGeom.Mesh(prim)
@@ -66,7 +97,8 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
         tm = trimesh.Trimesh(
             vertices=points, faces=faces, vertex_normals=np.array(normals, dtype=np.float64), process=False
         )
-        tm.apply_transform(m)
+        if not posed:
+            tm.apply_transform(m)
         tm.visual = trimesh.visual.TextureVisuals(
             material=trimesh.visual.material.PBRMaterial(
                 name=name,
@@ -76,7 +108,12 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
                 emissiveFactor=emissive,
             )
         )
-        scene.add_geometry(tm, node_name=prim.GetName(), geom_name=prim.GetName())
+        if posed:
+            trs[prim.GetName()] = posed
+            scene.add_geometry(tm, node_name=prim.GetName(), geom_name=prim.GetName(),
+                               parent_node_name=posed_parent(prim), transform=matrix(*posed))
+        else:
+            scene.add_geometry(tm, node_name=prim.GetName(), geom_name=prim.GetName())
 
     layer = dict(stage.GetRootLayer().customLayerData)
     glb = pygltflib.GLTF2.load_from_bytes(scene.export(file_type="glb", include_normals=True))
@@ -86,6 +123,11 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
             for acc in (prim_.attributes.POSITION, prim_.attributes.NORMAL):
                 glb.bufferViews[glb.accessors[acc].bufferView].target = pygltflib.ARRAY_BUFFER
             glb.bufferViews[glb.accessors[prim_.indices].bufferView].target = pygltflib.ELEMENT_ARRAY_BUFFER
+    # glTF nodes take translation and scale rather than a matrix, so a scale of 0 stays animatable.
+    for node in glb.nodes:
+        if node.name in trs:
+            node.matrix = None
+            node.translation, node.scale = trs[node.name]
     glb.asset.copyright = layer.pop("copyright", None)
     glb.asset.generator = "usdz2glb.py (trimesh) from " + layer.pop("generator", "usdz")
     extras = {}

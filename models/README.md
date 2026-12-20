@@ -112,6 +112,23 @@ picture of an OLED or e-paper screen. A TFT has neither; the radio sends its
 colors. A `[screen]` with no `bbox` describes a `[[part]]`
 named `Screen`.
 
+`[face]` gives a character a poseable face. `bbox` is the face area in SVG
+units; an empty node named `Face` sits at its center on the front, facing out.
+Every shape in the drawing with class `face` (or `class = "..."`) becomes its own
+flat part under `Face`, named by its `id` and pivoted at its own center, so an
+app can scale, move or turn each one with node transforms alone. Parts sit
+`layer_mm` (0.3) off the face, times the shape's `data-layer` (default 1), and
+are `thickness_mm` (0.1) thick. Parts listed in `shown` start at scale 1, the
+rest at scale 0. The GLB keeps these nodes' translation and scale.
+
+Chirpy's face parts, from the expressions in chirpy-vtuber: `BrowL`/`BrowR`,
+`EyePillL`/`EyePillR` and `MouthLine` show by default (neutral). Hidden:
+`EyeArcL`/`R` (happy), `EyeHeartL`/`R` (hearts), `EyeRingL`/`R` with
+`EyePupilL`/`R` above them (surprised), `EyeLineL`/`R` (sleepy), `MouthOpen` and
+`Zzz`. Blink scales an `EyePill` down in y, angry squints the pills (y 0.7) and
+turns the brows, a frown flips `MouthLine` with a negative y scale. The LED
+stays `Face_454656`.
+
 `[materials]` entries take `color`, `roughness`, `metallic`, `opacity` and
 `emissive` (a fraction of the color, so dim viewer lighting can't wash it out).
 An entry named `c_<hex>` overrides the material picked for that fill color.
