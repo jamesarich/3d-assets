@@ -229,6 +229,6 @@ radius_mm = 0.8
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [11.23, 65.28, 41.09, 94.37]
-# Panel and frontlight: firmware variants/nrf52840/ELECROW-ThinkNode-M1 (dimmable frontlight). The light's color isn't published; white assumed.
+# Panel and frontlight: firmware variants/nrf52840/ELECROW-ThinkNode-M1 (dimmable frontlight). The light's color isn't published; cool white in one video (https://www.youtube.com/watch?v=d_PMIy_AvQc at 1:30), the hex by eye.
 panel = "eink"
-light = "#ffffff"
+light = "#cfe2fa"

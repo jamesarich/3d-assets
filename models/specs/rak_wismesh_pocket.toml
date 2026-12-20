@@ -156,3 +156,8 @@ center_mm = [26.3, 27.0, 0]
 size_mm = [0.8, 9.8, 4.0]
 radius_mm = 1.5
 confidence = "estimated from photos"
+
+# What the Screen part above is.
+[screen]
+# Panel: 1.3-inch OLED per https://docs.rakwireless.com/product-categories/meshtastic/wismesh-pocket-v3/datasheet/. Pixel color is not published; white on a maintainer's unit.
+panel = "oled"

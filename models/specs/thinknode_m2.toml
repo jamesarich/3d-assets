@@ -225,6 +225,6 @@ radius_mm = 0.8
 
 # What the Screen part above is.
 [screen]
-# Panel: firmware variants/esp32s3/ELECROW-ThinkNode-M2 (USE_SH1106). Pixel color isn't published. Blue in one review photo (https://www.cnx-software.com/wp-content/uploads/2025/07/Meshtastic-messaging-ThinkNode-M1-M2.webp) and in Elecrow's render; the hex is by eye.
+# Panel: firmware variants/esp32s3/ELECROW-ThinkNode-M2 (USE_SH1106). Pixel color isn't published. Blue in a review photo (https://www.cnx-software.com/wp-content/uploads/2025/07/Meshtastic-messaging-ThinkNode-M1-M2.webp), two videos (https://youtu.be/i7bBSH1-EWc?t=120, https://youtu.be/dA7PuCYg9oc?t=168) and Elecrow's render; the hex is by eye.
 panel = "oled"
 light = "#4da6ff"
