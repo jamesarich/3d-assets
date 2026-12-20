@@ -104,11 +104,12 @@ or a TFT's backlight (white unless given), or an e-paper frontlight (none unless
 given). With a `panel`, `Screen` gets a material of its own, also named
 `Screen`, that shows the display switched on and blank: a TFT glows faintly
 with its backlight and frontlit e-paper with its frontlight, while an OLED
-stays dark and plain e-paper only reflects. The material carries
-`display = { panel, light, on, off }` in its custom data, and in `extras` in
-the GLB, where `on` and `off` are the colors of a set and a clear pixel for an
-app coloring a one-bit picture of an OLED or e-paper screen. A TFT has neither;
-the radio sends its colors. A `[screen]` with no `bbox` describes a `[[part]]`
+stays dark and plain e-paper only reflects. The file's metadata gains
+`screen`, one string such as `panel=oled light=#4da6ff on=#4da6ff off=#000000`:
+layer custom data in the USDZ, `asset.extras.screen` in the GLB. `on` and `off`
+are the colors of a set and a clear pixel, for an app coloring a one-bit
+picture of an OLED or e-paper screen. A TFT has neither; the radio sends its
+colors. A `[screen]` with no `bbox` describes a `[[part]]`
 named `Screen`.
 
 `[materials]` entries take `color`, `roughness`, `metallic`, `opacity` and

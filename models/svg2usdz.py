@@ -918,7 +918,8 @@ def build(spec, svg_path):
 
     # The display switched on and blank, in a material of its own. Dark OLED pixels give no light
     # and e-paper only reflects, so a TFT's backlight and a frontlight are all that glow. on and
-    # off are the colors of a set and a clear pixel, for apps coloring a one-bit picture.
+    # off are the colors of a set and a clear pixel, for apps coloring a one-bit picture; they go
+    # in the file's metadata.
     if sc and "panel" in sc:
         panel = sc["panel"]
         if panel not in PANELS:
@@ -977,8 +978,6 @@ def write_usdz(parts, materials, out, root_name, meta):
                 light, k = spec["glow"]
                 s.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(
                     Gf.Vec3f(*(c * k for c in linear_rgb(light))))
-            if "display" in spec:
-                m.GetPrim().SetCustomDataByKey("display", spec["display"])
             if "opacity" in spec:
                 s.CreateInput("opacity", Sdf.ValueTypeNames.Float).Set(float(spec["opacity"]))
             m.CreateSurfaceOutput().ConnectToSource(s.ConnectableAPI(), "surface")
@@ -1033,6 +1032,10 @@ def main():
         "dimensionsCover": size.get("covers", ""),
         "realSizeMM": Gf.Vec3f(float(size["width_mm"]), float(size["height_mm"]), float(size["depth_mm"])),
     }
+    display = materials.get("Screen", {}).get("display")
+    if display:
+        # One string, so a reader with only the file's token table can find it by its start.
+        meta["screen"] = " ".join(f"{k}={display[k]}" for k in ("panel", "light", "on", "off") if k in display)
     root_name = prim_name(spec.get("name") or re.sub(r"[^A-Za-z0-9]+", "_", a.out.rsplit("/", 1)[-1][:-5]))
     extents = write_usdz(parts, materials, a.out, root_name, meta)
     for w in warnings:

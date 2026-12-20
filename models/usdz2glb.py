@@ -6,7 +6,7 @@
 """Convert the flasher's device USDZ models to GLB.
 
 Each USDZ is a set of triangulated meshes with a UsdPreviewSurface material.
-The GLB keeps the mesh names, the PBR factors, each material's glow and custom data, Y up and meters, and carries the
+The GLB keeps the mesh names, the PBR factors, each material's glow, Y up and meters, and carries the
 layer metadata (copyright, dimensions, source image) in asset.extras.
 
 usage: usdz2glb.py <in.usdz>... --out <dir>
@@ -27,7 +27,7 @@ from pxr import Gf, Usd, UsdGeom, UsdShade
 def material_factors(prim):
     mat = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0]
     color, metallic, roughness, name = (0.8, 0.8, 0.8), 0.0, 0.5, "default"
-    emissive, extras = None, {}
+    emissive = None
     if mat:
         name = mat.GetPrim().GetName()
         shader = UsdShade.Shader(mat.GetPrim().GetChild("Surface"))
@@ -40,9 +40,7 @@ def material_factors(prim):
             roughness = float(inputs["roughness"])
         if inputs.get("emissiveColor") is not None:
             emissive = [float(c) for c in inputs["emissiveColor"]]
-        display = mat.GetPrim().GetCustomDataByKey("display")
-        extras = {"display": dict(display)} if display else {}
-    return name, color, metallic, roughness, emissive, extras
+    return name, color, metallic, roughness, emissive
 
 
 def convert(src: pathlib.Path, dst: pathlib.Path):
@@ -50,7 +48,6 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
     assert UsdGeom.GetStageUpAxis(stage) == "Y", src
     assert UsdGeom.GetStageMetersPerUnit(stage) == 1.0, src
     scene = trimesh.Scene()
-    material_extras = {}
     for prim in stage.Traverse():
         if not prim.IsA(UsdGeom.Mesh):
             continue
@@ -63,9 +60,7 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
         m = np.array(xf, dtype=np.float64).T  # USD is row-vector; trimesh wants column-vector
         if mesh.GetOrientationAttr().Get() == "leftHanded":
             faces = faces[:, ::-1]
-        name, color, metallic, roughness, emissive, extras = material_factors(prim)
-        if extras:
-            material_extras[name] = extras
+        name, color, metallic, roughness, emissive = material_factors(prim)
         normals = mesh.GetNormalsAttr().Get()
         assert normals is not None and mesh.GetNormalsInterpolation() == "vertex", src
         tm = trimesh.Trimesh(
@@ -91,9 +86,6 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
             for acc in (prim_.attributes.POSITION, prim_.attributes.NORMAL):
                 glb.bufferViews[glb.accessors[acc].bufferView].target = pygltflib.ARRAY_BUFFER
             glb.bufferViews[glb.accessors[prim_.indices].bufferView].target = pygltflib.ELEMENT_ARRAY_BUFFER
-    for material in glb.materials:
-        if material.name in material_extras:
-            material.extras = material_extras[material.name]
     glb.asset.copyright = layer.pop("copyright", None)
     glb.asset.generator = "usdz2glb.py (trimesh) from " + layer.pop("generator", "usdz")
     extras = {}
