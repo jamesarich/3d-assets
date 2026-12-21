@@ -15,3 +15,6 @@ front_edge_radius_mm = 2.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [787.14, 943.38, 1216.59, 1167.8]
+# Panel: firmware variants/esp32s3/heltec_v3 (USE_SSD1306). Pixel color isn't published. Blue on a maintainer's unit and in a seller's photos (https://www.tindie.com/products/ovvys/heltec-v3-meshtastic-device-long-range); the hex is by eye.
+panel = "oled"
+light = "#4da6ff"

@@ -417,3 +417,5 @@ radius_mm = 0.75
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [627.92, 619.34, 800.07, 714.24]
+# Panel: firmware variants/nrf52840/seeed_wio_tracker_L1_Pro_1W (I2C OLED pins). Pixel color isn't published; white assumed.
+panel = "oled"

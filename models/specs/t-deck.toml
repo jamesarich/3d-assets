@@ -15,3 +15,5 @@ front_edge_radius_mm = 2.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [755.65, 633.64, 1256.17, 1011.1]
+# Panel: firmware variants/esp32s3/t-deck (ST7789_BL).
+panel = "tft"

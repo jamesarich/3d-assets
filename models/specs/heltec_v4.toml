@@ -20,3 +20,6 @@ h = 3.0
 # The display's visible area, for the radio's live screen: between the module's corner screws.
 [screen]
 bbox = [446.0, 405.0, 749.0, 617.0]
+# Panel: firmware variants/esp32s3/heltec_v4, env heltec-v4 (USE_SSD1306); heltec-v4-tft is the same board with a TFT fitted. Pixel color isn't published. Blue in a review photo (https://hagensieker.com/wp-content/uploads/2026/07/0001-copy-2.jpeg) and a video (https://youtu.be/aZA_nOlYP_Y?t=7), aqua in Heltec's renders; the hex is by eye.
+panel = "oled"
+light = "#4da6ff"

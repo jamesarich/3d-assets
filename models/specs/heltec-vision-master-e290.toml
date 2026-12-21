@@ -21,3 +21,5 @@ h = 2.5
 # so this is the panel's 66.9 x 29.1 mm active area, centered in it.
 [screen]
 bbox = [609.6, 784.7, 1423.6, 1138.9]
+# Panel: firmware variants/esp32s3/heltec_vision_master_e290.
+panel = "eink"

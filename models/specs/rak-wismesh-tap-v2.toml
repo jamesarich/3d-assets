@@ -333,3 +333,5 @@ confidence = "estimated from photos"
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [155.7, 645.2, 484.6, 896.1]
+# Panel: firmware variants/esp32s3/rak_wismesh_tap_v2 (ST7789).
+panel = "tft"

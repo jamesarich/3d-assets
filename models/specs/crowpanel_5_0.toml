@@ -332,3 +332,5 @@ radius_mm = 0.3
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [13.0, 7.45, 121.0, 72.45]
+# Panel: firmware variants/esp32s3/elecrow_panel.
+panel = "tft"

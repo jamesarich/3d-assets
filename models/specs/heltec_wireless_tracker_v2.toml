@@ -20,3 +20,7 @@ h = 3.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [195.17, 84.35, 492.93, 256.84]
+# Panel: firmware variants/esp32s3/heltec_wireless_tracker_v2 (ST7735, TFT_BL).
+# Backlight: "1 White LED" for its N096-1608TBBIG09-C08 module, https://resource.heltec.cn/download/Mesh_Node_T1/Datasheet/Mesh-Node-T1.pdf (3.5 Display)
+panel = "tft"
+light = "#ffffff"

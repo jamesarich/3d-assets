@@ -6,7 +6,7 @@
 """Convert the flasher's device USDZ models to GLB.
 
 Each USDZ is a set of triangulated meshes with a UsdPreviewSurface material.
-The GLB keeps the mesh names, the PBR factors, Y up and meters, and carries the
+The GLB keeps the mesh names, the PBR factors, each material's glow, Y up and meters, and carries the
 layer metadata (copyright, dimensions, source image) in asset.extras.
 
 usage: usdz2glb.py <in.usdz>... --out <dir>
@@ -27,6 +27,7 @@ from pxr import Gf, Usd, UsdGeom, UsdShade
 def material_factors(prim):
     mat = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0]
     color, metallic, roughness, name = (0.8, 0.8, 0.8), 0.0, 0.5, "default"
+    emissive = None
     if mat:
         name = mat.GetPrim().GetName()
         shader = UsdShade.Shader(mat.GetPrim().GetChild("Surface"))
@@ -37,7 +38,9 @@ def material_factors(prim):
             metallic = float(inputs["metallic"])
         if inputs.get("roughness") is not None:
             roughness = float(inputs["roughness"])
-    return name, color, metallic, roughness
+        if inputs.get("emissiveColor") is not None:
+            emissive = [float(c) for c in inputs["emissiveColor"]]
+    return name, color, metallic, roughness, emissive
 
 
 def convert(src: pathlib.Path, dst: pathlib.Path):
@@ -57,7 +60,7 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
         m = np.array(xf, dtype=np.float64).T  # USD is row-vector; trimesh wants column-vector
         if mesh.GetOrientationAttr().Get() == "leftHanded":
             faces = faces[:, ::-1]
-        name, color, metallic, roughness = material_factors(prim)
+        name, color, metallic, roughness, emissive = material_factors(prim)
         normals = mesh.GetNormalsAttr().Get()
         assert normals is not None and mesh.GetNormalsInterpolation() == "vertex", src
         tm = trimesh.Trimesh(
@@ -70,6 +73,7 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
                 baseColorFactor=[*color, 1.0],
                 metallicFactor=metallic,
                 roughnessFactor=roughness,
+                emissiveFactor=emissive,
             )
         )
         scene.add_geometry(tm, node_name=prim.GetName(), geom_name=prim.GetName())

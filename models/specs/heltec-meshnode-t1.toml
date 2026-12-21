@@ -14,3 +14,7 @@ front_edge_radius_mm = 2.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [117.48, 96.11, 295.18, 186.45]
+# Panel: firmware variants/nrf52840/heltec_mesh_node_t1 (ST7735, TFT_BL).
+# Backlight: "1 White LED", https://resource.heltec.cn/download/Mesh_Node_T1/Datasheet/Mesh-Node-T1.pdf (3.5 Display)
+panel = "tft"
+light = "#ffffff"

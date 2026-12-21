@@ -57,6 +57,9 @@ GENERATOR = "meshtastic/3d-assets models/svg2usdz.py"
 
 AUTO_LAYER_MM = 0.3      # relief of color regions on the face in auto mode
 SCREEN_MM = 0.1          # thickness of the Screen part over the drawn display
+PANELS = ("oled", "tft", "eink")
+TFT_BLEED = 0.04         # share of its backlight a TFT lets through a black frame
+FRONTLIGHT = 0.15        # share of its frontlight e-paper sends back
 SAMPLE_MM = 0.5          # target spacing of points along curves
 SIMPLIFY_MM = 0.05       # outline simplification tolerance
 
@@ -886,7 +889,9 @@ def build(spec, svg_path):
     # The display's visible area as its own part named Screen, so apps can find it and show the
     # radio's live screen there. It sits on whatever is frontmost under it, in that part's material.
     sc = spec.get("screen")
-    if sc:
+    if sc and "bbox" not in sc and "Screen" not in parts:
+        sys.exit(f"{svg_path}: [screen] needs a bbox, or a part named Screen to describe")
+    if sc and "bbox" in sc:
         if "Screen" in parts:
             sys.exit(f"{svg_path}: [screen] given, but a part is already named Screen")
         x0, y0, x1, y1 = sc["bbox"]
@@ -910,6 +915,31 @@ def build(spec, svg_path):
             owners = [parts[name][1] for _, name in hits]
             smat = max(set(owners), key=owners.count)
         add("Screen", extrude(g, max(zs), SCREEN_MM), smat)
+
+    # The display switched on and blank, in a material of its own. Dark OLED pixels give no light
+    # and e-paper only reflects, so a TFT's backlight and a frontlight are all that glow. on and
+    # off are the colors of a set and a clear pixel, for apps coloring a one-bit picture; they go
+    # in the file's metadata.
+    if sc and "panel" in sc:
+        panel = sc["panel"]
+        if panel not in PANELS:
+            sys.exit(f"{svg_path}: [screen] panel must be one of {', '.join(PANELS)}")
+        meshes, smat, smooth = parts["Screen"]
+        look = dict(materials.get(smat, {"color": "#888888", "roughness": 0.5, "metallic": 0.0}))
+        look.pop("emissive", None)
+        light = sc.get("light", None if panel == "eink" else "#ffffff")
+        display = {"panel": panel}
+        if light:
+            display["light"] = light
+        if panel == "oled":
+            display.update(on=light, off="#000000")
+        elif panel == "eink":
+            display.update(on="#000000", off=look["color"])
+        if light and panel != "oled":
+            look["glow"] = (light, TFT_BLEED if panel == "tft" else FRONTLIGHT)
+        look["display"] = display
+        materials["Screen"] = look
+        parts["Screen"] = (meshes, "Screen", smooth)
 
     if not parts:
         sys.exit(f"{svg_path}: nothing was built")
@@ -944,6 +974,10 @@ def write_usdz(parts, materials, out, root_name, meta):
                 k = float(spec["emissive"])
                 s.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(
                     Gf.Vec3f(*(c * k for c in linear_rgb(spec["color"]))))
+            if "glow" in spec:
+                light, k = spec["glow"]
+                s.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).Set(
+                    Gf.Vec3f(*(c * k for c in linear_rgb(light))))
             if "opacity" in spec:
                 s.CreateInput("opacity", Sdf.ValueTypeNames.Float).Set(float(spec["opacity"]))
             m.CreateSurfaceOutput().ConnectToSource(s.ConnectableAPI(), "surface")
@@ -998,6 +1032,10 @@ def main():
         "dimensionsCover": size.get("covers", ""),
         "realSizeMM": Gf.Vec3f(float(size["width_mm"]), float(size["height_mm"]), float(size["depth_mm"])),
     }
+    display = materials.get("Screen", {}).get("display")
+    if display:
+        # One string, so a reader with only the file's token table can find it by its start.
+        meta["screen"] = " ".join(f"{k}={display[k]}" for k in ("panel", "light", "on", "off") if k in display)
     root_name = prim_name(spec.get("name") or re.sub(r"[^A-Za-z0-9]+", "_", a.out.rsplit("/", 1)[-1][:-5]))
     extents = write_usdz(parts, materials, a.out, root_name, meta)
     for w in warnings:

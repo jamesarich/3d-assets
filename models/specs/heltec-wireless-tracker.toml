@@ -22,3 +22,5 @@ h = 3.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [681.55, 874.06, 1067.29, 1084.28]
+# Panel: firmware variants/esp32s3/heltec_wireless_tracker (ST7735, TFT_BL).
+panel = "tft"

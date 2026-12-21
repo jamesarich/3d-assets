@@ -135,3 +135,5 @@ confidence = "estimated from photos"
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [38.97, 20.39, 531.97, 264.86]
+# Panel: firmware variants/nrf52840/seeed_wio_tracker_L1_eink.
+panel = "eink"

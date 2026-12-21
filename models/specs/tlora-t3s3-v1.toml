@@ -29,3 +29,5 @@ h = 3.0
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [768.07, 1115.45, 1059.18, 1272.19]
+# Panel: firmware variants/esp32s3/tlora_t3s3_v1 (USE_SSD1306). Pixel color isn't published; white in LILYGO's wiki photos (https://wiki.lilygo.cc/products/t3-series/t3-s3/) and one video (https://youtu.be/UYlA_hc73ZA?t=132).
+panel = "oled"

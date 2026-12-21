@@ -317,3 +317,7 @@ confidence = "estimated from photos"
 # The display's visible area, for the radio's live screen.
 [screen]
 bbox = [819.33, 971.15, 1148.19, 1222.08]
+# Panel: firmware variants/nrf52840/rak_wismeshtap (RAK14014 ST7789, TFT_BL).
+# Backlight: "4 x LED (white)", https://docs.rakwireless.com/product-categories/wisblock/rak14014/datasheet/
+panel = "tft"
+light = "#ffffff"
