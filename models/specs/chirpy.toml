@@ -93,3 +93,9 @@ color = "#ffffff"
 color = "#67ea94"
 roughness = 0.35
 emissive = 0.2
+
+# His face screen. Each expression shape is its own part under a Face anchor;
+# the neutral face shows, the rest start at scale 0.
+[face]
+bbox = [638, 705, 1210, 1197]
+shown = ["EyePillL", "EyePillR", "BrowL", "BrowR", "MouthLine"]

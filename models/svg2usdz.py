@@ -39,6 +39,7 @@ import tomllib
 import mapbox_earcut
 import numpy as np
 import shapely
+import shapely.affinity
 import trimesh
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdUtils
 from scipy.spatial import Delaunay
@@ -555,6 +556,10 @@ def build(spec, svg_path):
             leftover.append(e)
         else:
             matched.setdefault(id(rule), (rule, []))[1].append(e)
+    fc = spec.get("face")
+    face_cls = fc.get("class", "face") if fc else None
+    face_els = [e for e in leftover if face_cls in e.cls.split()]
+    leftover = [e for e in leftover if face_cls not in e.cls.split()]
 
     has_body = False
     for rule, els in matched.values():
@@ -941,12 +946,39 @@ def build(spec, svg_path):
         materials["Screen"] = look
         parts["Screen"] = (meshes, "Screen", smooth)
 
+    # A Face anchor on the front of the face, with each face shape as its own flat part under
+    # it, pivoted at its own center, so apps can pose, scale or hide (scale 0) each one.
+    nodes = {}
+    if fc:
+        x0, y0, x1, y1 = fc["bbox"]
+        fx, fy = to_mm((x0 + x1) / 2, (y0 + y1) / 2)
+        fz = front_over(parts, fx, fy)[0]
+        if fz is None:
+            sys.exit(f"{svg_path}: [face] bbox center isn't over the model")
+        nodes["Face"] = {"parent": None, "translate": (fx, fy, fz), "scale": 1.0}
+        shown = set(fc.get("shown", []))
+        layer_mm, t = float(fc.get("layer_mm", 0.3)), float(fc.get("thickness_mm", 0.1))
+        for e in face_els:
+            name = prim_name(e.el.id or "")
+            if not e.el.id or name in parts or name in nodes:
+                sys.exit(f"{svg_path}: every face shape needs its own unique id ({name!r})")
+            g = mm_geom(e.poly)
+            bx0, by0, bx1, by1 = g.bounds
+            px, py = (bx0 + bx1) / 2, (by0 + by1) / 2
+            add(name, extrude(shapely.affinity.translate(g, -px, -py), -t / 2, t), material_for("auto", e))
+            z = layer_mm * float(e.el.values.get("data-layer", 1))
+            nodes[name] = {"parent": "Face", "translate": (px - fx, py - fy, z), "scale": 1.0 if name in shown else 0.0}
+        missing = shown - set(nodes)
+        if missing:
+            sys.exit(f"{svg_path}: [face] shown names no face shape: {sorted(missing)}")
+
     if not parts:
         sys.exit(f"{svg_path}: nothing was built")
-    return parts, materials, warnings
+    return parts, materials, warnings, nodes
 
 
-def write_usdz(parts, materials, out, root_name, meta):
+def write_usdz(parts, materials, out, root_name, meta, nodes=None):
+    nodes = nodes or {}
     with tempfile.TemporaryDirectory() as tmpdir:
         usdc = os.path.join(tmpdir, root_name + ".usdc")
         stage = Usd.Stage.CreateNew(usdc)
@@ -984,6 +1016,21 @@ def write_usdz(parts, materials, out, root_name, meta):
             mat_prims[name] = m
 
         mm = 0.001
+
+        def path_of(name):
+            parent = nodes.get(name, {}).get("parent")
+            return f"{path_of(parent)}/{name}" if parent else f"/{root_name}/{name}"
+
+        def place(xf, name):
+            if name in nodes:
+                n = nodes[name]
+                xf.AddTranslateOp().Set(Gf.Vec3d(*(c * mm for c in n["translate"])))
+                xf.AddScaleOp().Set(Gf.Vec3f(*[n["scale"]] * 3))
+
+        for name in nodes:
+            if name not in parts:
+                place(UsdGeom.Xform.Define(stage, path_of(name)), name)
+
         for name, (meshes, mat, smooth) in parts.items():
             mesh = trimesh.util.concatenate(meshes)
             if not smooth:
@@ -991,7 +1038,8 @@ def write_usdz(parts, materials, out, root_name, meta):
                 # corners without tripling the vertex count.
                 mesh = mesh.smooth_shaded
             normals = mesh.vertex_normals
-            g = UsdGeom.Mesh.Define(stage, f"/{root_name}/{name}")
+            g = UsdGeom.Mesh.Define(stage, path_of(name))
+            place(g, name)
             g.CreatePointsAttr((mesh.vertices * mm).astype(np.float32))
             g.CreateFaceVertexCountsAttr(np.full(len(mesh.faces), 3, dtype=np.int32))
             g.CreateFaceVertexIndicesAttr(mesh.faces.flatten().astype(np.int32))
@@ -1005,7 +1053,8 @@ def write_usdz(parts, materials, out, root_name, meta):
         ok = UsdUtils.CreateNewARKitUsdzPackage(usdc, out)
     if not ok:
         sys.exit(f"failed to package {out}")
-    allm = trimesh.util.concatenate([m for ms, _, _ in parts.values() for m in ms])
+    # Face parts are built around their own pivots and sit inside the face anyway.
+    allm = trimesh.util.concatenate([m for n, (ms, _, _) in parts.items() if n not in nodes for m in ms])
     return allm.extents
 
 
@@ -1021,7 +1070,7 @@ def main():
 
     with open(a.spec, "rb") as f:
         spec = tomllib.load(f)
-    parts, materials, warnings = build(spec, a.svg)
+    parts, materials, warnings, nodes = build(spec, a.svg)
     size = spec["size"]
     meta = {
         # A spec's own notice, for a model that isn't of a manufacturer's device.
@@ -1037,7 +1086,7 @@ def main():
         # One string, so a reader with only the file's token table can find it by its start.
         meta["screen"] = " ".join(f"{k}={display[k]}" for k in ("panel", "light", "on", "off") if k in display)
     root_name = prim_name(spec.get("name") or re.sub(r"[^A-Za-z0-9]+", "_", a.out.rsplit("/", 1)[-1][:-5]))
-    extents = write_usdz(parts, materials, a.out, root_name, meta)
+    extents = write_usdz(parts, materials, a.out, root_name, meta, nodes)
     for w in warnings:
         print(f"warning: {w}", file=sys.stderr)
     print(f"{a.out}: {len(parts)} parts, size mm (w,h,d) {np.round(extents, 1).tolist()}")
