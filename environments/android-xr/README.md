@@ -16,7 +16,9 @@ For each room, in `out/android-xr/rooms`:
 
 - `<room>.glb`: the room as the seat sees it. Everything opaque is one mesh with one baked image, 8192 pixels square, holding the room's light, shadows and textures, so the headset draws it unlit. A dome 150 m out carries the far view: the HDRI, or for a room with glass round it, the panorama its view script renders. Glass stays glass, thin clear panes the environment's light reflects in. The textures are KTX2 (UASTC for the room, ETC1S for the dome) and the meshes are Draco.
 - `<room>_ibl.zip`: the light the room casts on what the app draws in it, made by Filament's `cmgen` from a render at the seat.
-- `<room>_anchors.json`: where the screen and each board the app draws on sit, in meters from the seat, as the scene script writes it.
+- `<room>_anchors.json`: where the screen and each board the app draws on sit, in meters from the seat, as the scene script writes it, and `clearance`, whether anything stands within Google's seat limits.
+- `<room>_props.glb`: the room's small moving props (flames, string lights, the lens), each a looping glTF animation in the room's frame, which the app plays beside the room.
+- `space_cupola_earth_ground.png`, `_lights.png` and `_clouds.png`: the globe the app turns outside the cupola, from `../earth_textures.py`. The cupola's dome carries only stars (`stars.py`).
 - `<room>_seat.png`: a 360° render of the finished glb from the seat, lit by nothing, to check the bake by eye. It is not shipped.
 
 `out/android-xr/work/<room>` keeps each step's files and logs, and `out/android-xr/views` the panoramas, which render once and are reused.
@@ -25,12 +27,29 @@ For each room, in `out/android-xr/rooms`:
 
 1. `../build.sh --cache` downloads the HDRIs, NASA images, artwork and device models and draws the textures, into `../cache`.
 2. The room's scene script builds the room and saves it as a `.blend`.
-3. `reseat.py` moves the seat forward, 0.45 m in the lighthouse and 0.8 m in the fire lookout, and the anchors with it, so the lens and the fire finder clear the seat.
-4. `bake.py` joins the room, lays out its lightmap with more texels where the seat sees more, bakes it in Cycles, adds the dome and the glass, cuts the room into patches and exports the glb. `living.py` holds the parts that move.
-5. `gltf-transform` packs the textures and meshes.
-6. `seat.py` renders the light at the seat for `cmgen`, and then the check render.
+3. `reseat.py` moves the seat forward, 0.45 m in the lighthouse and 0.8 m in the fire lookout, and the anchors with it, so the lens and the fire finder clear the seat. The screen stays on its wall and shrinks about the eye, so it fills the same angle it did from the old seat.
+4. `export.py --check-only` writes the clearance into the anchors, and `props.py` builds the props glb.
+5. `bake.py` joins the room, lays out its lightmap with more texels where the seat sees more, bakes it in Cycles, adds the dome and the glass, cuts the room into patches and exports the glb. `living.py` holds the parts that move.
+6. `gltf-transform` packs the textures and meshes.
+7. `seat.py` renders the light at the seat for `cmgen`, and then the check render.
 
-`export.py` is not a build step. It reports what a room's `.blend` holds (meshes, vertices, materials glTF can't carry, lights) and exports it unbaked, as a first look at a new room.
+Without `--check-only`, `export.py` reports what a room's `.blend` holds (meshes, vertices, materials glTF can't carry, lights) and exports it unbaked, as a first look at a new room.
+
+`placement-check.sh` renders where the app puts its panel in each built room, from the seat and from behind, as contact sheets to check by eye. `glb_png.py` turns a packed room's KTX2 textures back into PNG so Blender can open it.
+
+## Publishing
+
+The rooms are release assets of this repo, under tags `xr-rooms-v<n>`, and the app reads `cinema-rooms.json` from the release it pins. The bake needs a GPU for hours, so the rooms are built locally and staged:
+
+```sh
+environments/android-xr/build.sh
+environments/android-xr/stage.sh xr-rooms-v1
+git tag xr-rooms-v1 && git push origin xr-rooms-v1
+```
+
+`stage.sh` uploads every room to a draft release. Pushing the tag runs `.github/workflows/xr-rooms.yml`, which downloads the staged files, writes `cinema-rooms.json` with `manifest.py` and publishes the release. A release is never changed once published: a new build gets a new tag.
+
+`cinema-rooms.json` lists each room with its files by role (`geometry`, `lighting`, `anchors`, `props`, `earthGround`, `earthLights`, `earthClouds`), each with its URL, size and SHA-256, which the app checks before it keeps a download. `schemaVersion` is the format it is written in, and `minSchemaVersion` the oldest app format that can read it.
 
 ## Google's limits
 
@@ -44,7 +63,7 @@ The build keeps to what Google asks of an environment:
 
 The lighthouse's lens turns and the castle's brazier burns. Each is a glTF animation named `living` in the room's glb: the lens a node that turns once in 30 seconds, the flames a flipbook of 32 frames at 12 a second. They are kept out of the room's baked image, so they don't smear it.
 
-The app can't start them yet: SceneCore's public API has no way to play an animation in an environment's glb.
+SceneCore's public API can't play an animation in an environment's glb, so the app plays `<room>_props.glb` instead, a model of its own at the room's origin.
 
 ## What it needs
 

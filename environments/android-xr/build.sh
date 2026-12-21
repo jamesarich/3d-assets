@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 #  Builds the cinema rooms as Android XR environments into ../out/android-xr/rooms: for each
-#  room a baked glb, an IBL zip, its anchors file and a check render from the seat.
+#  room a baked glb, an IBL zip, its anchors file, its looping props and a check render from the
+#  seat, and for the space cupola the globe's textures. manifest.py then lists them for a release.
 #
 #    environments/android-xr/build.sh               # every room
 #    environments/android-xr/build.sh sar_tent      # one room, or several
@@ -87,6 +88,10 @@ room() {
 		blend "$w/$name.blend" -P "$HERE/reseat.py" -- $move "$w/thumb_anchors.json" >"$w/reseat.log" 2>&1
 	fi
 	cp "$w/thumb_anchors.json" "$OUT/rooms/${name}_anchors.json"
+	blend "$w/$name.blend" -P "$HERE/export.py" -- "$w/check.glb" --anchors "$OUT/rooms/${name}_anchors.json" --check-only >"$w/clearance.log" 2>&1
+	grep '^XR clearance' "$w/clearance.log" || true
+	blend "$w/$name.blend" -P "$HERE/props.py" -- "$OUT/rooms/${name}_props.glb" >"$w/props.log" 2>&1
+	grep '^XR props' "$w/props.log" || true
 	blend "$w/$name.blend" -P "$HERE/bake.py" -- "$w/raw.glb" "$LIGHTMAP" "$SAMPLES" 8192 "$dome" >"$w/bake.log" 2>&1
 	grep '^XR' "$w/bake.log" || true
 	{
@@ -113,7 +118,7 @@ room() {
 		zip -q "$OUT/rooms/${name}_ibl.zip" black_skybox/*
 	)
 	blend -P "$HERE/seat.py" -- "$OUT/rooms/${name}_seat.png" 2048 4 "$w/raw.glb" >"$w/seat.log" 2>&1
-	ls -la "$OUT/rooms/$name.glb" "$OUT/rooms/${name}_ibl.zip"
+	ls -la "$OUT/rooms/$name.glb" "$OUT/rooms/${name}_ibl.zip" "$OUT/rooms/${name}_props.glb"
 }
 
 ROOMS=("$@")
@@ -122,9 +127,19 @@ ROOMS=("$@")
 forest() { view fire_lookout_sky forest_view kloppenheim_06_puresky_4k.hdr 5.5 1; }
 sea() { view lighthouse_sky sea_view kloppenheim_06_puresky_4k.hdr 131.5 1; }
 city() { view city_rooftop_sky city_view kloppenheim_06_puresky_4k.hdr 5.5 1; }
-earth() {
-	[ -s "$OUT/views/space_earth.png" ] && return
-	blend -P "$SCENES/space_earth.py" -- --out "$OUT/views/space_earth.png" --width 8192 --samples 128 >"$OUT/work/space_earth.log" 2>&1
+# The cupola's dome shows stars alone: the app turns the live globe in front of it.
+stars() {
+	[ -s "$OUT/views/space_stars.png" ] && return
+	blend -P "$HERE/stars.py" -- "$OUT/views/space_stars.png" 8192 >"$OUT/work/space_stars.log" 2>&1
+}
+# The globe's ground, city lights and clouds, as space_cupola_earth_<part>.png beside the room.
+# Without the ground the app draws no globe.
+earth_textures() {
+	[ -s "$SCENES/out/space_earth_ground.png" ] ||
+		uv run --quiet --with pillow==13.0.0 --with numpy==2.5.4 python "$SCENES/earth_textures.py"
+	for part in ground lights clouds; do
+		cp "$SCENES/out/space_earth_$part.png" "$OUT/rooms/space_cupola_earth_$part.png"
+	done
 }
 
 V="$OUT/views"
@@ -139,7 +154,7 @@ for r in "${ROOMS[@]}"; do
 	castle_tower-pink) forest && room "$r" "$V/fire_lookout_sky.png" --stone pink ;;
 	lighthouse) sea && room "$r" "$V/lighthouse_sky.png" ;;
 	city_rooftop | sky_deck) city && room "$r" "$V/city_rooftop_sky.png" ;;
-	space_cupola) earth && room "$r" "$V/space_earth.png" ;;
+	space_cupola) stars && earth_textures && room "$r" "$V/space_stars.png" ;;
 	*) echo "unknown room $r" >&2 && exit 2 ;;
 	esac
 done
