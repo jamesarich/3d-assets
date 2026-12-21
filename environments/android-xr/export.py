@@ -4,7 +4,7 @@ blender -b <room>.blend --python-exit-code 1 -P android-xr/export.py -- <out.glb
 
 A "Props" collection (props.py) is left out of the room; --props exports only it, with
 its NLA tracks as glTF animations. --anchors writes the seat clearance check into that anchors file
-as `clearance: {clear, inside}`, which the app reads to pull its panel in front of the seat;
+as `clearance: {clear, inside}`, for whoever builds the room; the app does not read it;
 --check-only stops after the report, without exporting.
 """
 import json
