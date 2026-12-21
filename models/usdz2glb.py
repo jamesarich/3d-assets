@@ -51,20 +51,29 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
     assert UsdGeom.GetStageMetersPerUnit(stage) == 1.0, src
     scene = trimesh.Scene()
     trs = {}  # node name -> (translation, scale) for prims that keep their own transform
+    posed = set()  # their paths: a parent is found by path, since a name can repeat
+    baked = set()  # paths of prims with a rotate or matrix: they and all under them are baked
 
-    def posed_parent(prim):
+    def ancestors(prim):
         p = prim.GetParent()
         while p and p.GetPath() != Sdf.Path.absoluteRootPath:
-            if p.GetName() in trs:
-                return p.GetName()
+            yield p
             p = p.GetParent()
-        return None
+
+    def posed_parent(prim):
+        return next((p.GetName() for p in ancestors(prim) if p.GetPath() in posed), None)
 
     def own_trs(prim):
+        """The prim's own translate and scale, or None when it is baked into its world matrix:
+        it has no transform, one other than translate and scale, or sits under such a prim."""
+        if any(p.GetPath() in baked for p in ancestors(prim)):
+            return None
         ops = {op.GetOpType(): op.Get() for op in UsdGeom.Xformable(prim).GetOrderedXformOps()}
         if not ops:
             return None
-        assert set(ops) <= {UsdGeom.XformOp.TypeTranslate, UsdGeom.XformOp.TypeScale}, prim.GetPath()
+        if not set(ops) <= {UsdGeom.XformOp.TypeTranslate, UsdGeom.XformOp.TypeScale}:
+            baked.add(prim.GetPath())
+            return None
         t = [float(c) for c in ops.get(UsdGeom.XformOp.TypeTranslate, (0, 0, 0))]
         sc = [float(c) for c in ops.get(UsdGeom.XformOp.TypeScale, (1, 1, 1))]
         return t, sc
@@ -75,11 +84,14 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
         return m
 
     for prim in stage.Traverse():
-        posed = own_trs(prim) if prim.IsA(UsdGeom.Xformable) else None
-        if posed and not prim.IsA(UsdGeom.Mesh):
-            trs[prim.GetName()] = posed
-            scene.graph.update(frame_from=posed_parent(prim) or scene.graph.base_frame,
-                               frame_to=prim.GetName(), matrix=matrix(*posed))
+        own = own_trs(prim) if prim.IsA(UsdGeom.Xformable) else None
+        if own and not prim.IsA(UsdGeom.Mesh):
+            # the parent first: this prim's own name may be its parent's
+            parent = posed_parent(prim)
+            trs[prim.GetName()] = own
+            posed.add(prim.GetPath())
+            scene.graph.update(frame_from=parent or scene.graph.base_frame,
+                               frame_to=prim.GetName(), matrix=matrix(*own))
         if not prim.IsA(UsdGeom.Mesh):
             continue
         mesh = UsdGeom.Mesh(prim)
@@ -97,7 +109,7 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
         tm = trimesh.Trimesh(
             vertices=points, faces=faces, vertex_normals=np.array(normals, dtype=np.float64), process=False
         )
-        if not posed:
+        if not own:
             tm.apply_transform(m)
         tm.visual = trimesh.visual.TextureVisuals(
             material=trimesh.visual.material.PBRMaterial(
@@ -108,10 +120,12 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
                 emissiveFactor=emissive,
             )
         )
-        if posed:
-            trs[prim.GetName()] = posed
+        if own:
+            parent = posed_parent(prim)
+            trs[prim.GetName()] = own
+            posed.add(prim.GetPath())
             scene.add_geometry(tm, node_name=prim.GetName(), geom_name=prim.GetName(),
-                               parent_node_name=posed_parent(prim), transform=matrix(*posed))
+                               parent_node_name=parent, transform=matrix(*own))
         else:
             scene.add_geometry(tm, node_name=prim.GetName(), geom_name=prim.GetName())
 
