@@ -133,3 +133,22 @@ For a hand-tuned model, set `auto = false` and describe the parts with
 `[[part]]` rules (match an SVG class and place it as body or a raised layer),
 `[[lathe]]` (round parts such as antennas) and `[[box]]` (simple blocks such as
 buttons). Coordinates are SVG units. See `specs/rak_wismesh_pocket.toml`.
+
+## Banana for scale
+
+`banana_for_scale.py` builds the banana the Apple app stands beside a model, on
+the cinema's stand and in the AR view, at real size. It isn't built from a spec
+and isn't published to the flasher, so it is written to its own folder,
+`out/extras/`, away from the device models in `out/`.
+
+```bash
+uv run --locked models/banana_for_scale.py                               # writes out/extras/banana_for_scale.usdz
+uv run --locked models/banana_for_scale.py --apple ../Meshtastic-Apple   # and copies it into the app
+```
+
+It renders `drawings/banana_icon.svg` ("Banana icon" by Keistutis on
+[Openclipart](https://openclipart.org/detail/189457/banana), CC0) without its
+shadow, stands it on end with the stem up, inflates the outline into a round
+banana 18.5 cm tall, and lays the drawing on its front and back. The front gets
+an oval white label with the Meshtastic logo, downloaded from the design repo
+at a fixed commit and checked against its hash.

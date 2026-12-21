@@ -15,3 +15,7 @@ The copyright notice is also embedded in each file's layer metadata.
 ## Chirpy
 
 The model of Chirpy, the Meshtastic mascot (`specs/chirpy.toml`), is the exception to the notice above. It is drawn from Meshtastic's own art, not a manufacturer's device, and is licensed under the GNU GPL v3.0 or later, like the Chirpy art.
+
+## Banana for scale
+
+The banana (`banana_for_scale.py`) is not a model of a device. It is built from "Banana icon" by Keistutis on [Openclipart](https://openclipart.org/detail/189457/banana), dedicated to the public domain (CC0). The Meshtastic logo on its label remains Meshtastic's.
