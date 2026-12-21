@@ -138,10 +138,11 @@ buttons). Coordinates are SVG units. See `specs/rak_wismesh_pocket.toml`.
 
 `banana_for_scale.py` builds the banana the Apple app stands beside a model, on
 the cinema's stand and in the AR view, at real size. It isn't built from a spec
-and isn't published to the flasher.
+and isn't published to the flasher, so it is written to its own folder,
+`out/extras/`, away from the device models in `out/`.
 
 ```bash
-uv run --locked models/banana_for_scale.py                               # writes out/banana_for_scale.usdz
+uv run --locked models/banana_for_scale.py                               # writes out/extras/banana_for_scale.usdz
 uv run --locked models/banana_for_scale.py --apple ../Meshtastic-Apple   # and copies it into the app
 ```
 

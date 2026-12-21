@@ -21,7 +21,7 @@ The drawing, drawings/banana_icon.svg ("Banana icon" by Keistutis on Openclipart
 rendered without its drop shadow and stood on end, stem up. Its outline is inflated into a round
 banana at real size, and the rendered drawing is laid on its front and back. The front carries an
 oval white label with the Meshtastic logo, like a grocery store sticker; the logo comes from the design repo. It writes
-out/banana_for_scale.usdz, and with --apple also copies it into that Meshtastic-Apple checkout's
+out/extras/banana_for_scale.usdz, and with --apple also copies it into that Meshtastic-Apple checkout's
 Meshtastic/Resources/DeviceModels, where the app ships it.
 """
 
@@ -44,7 +44,8 @@ from skimage import measure
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRAWING = os.path.join(HERE, "drawings", "banana_icon.svg")
-OUT = os.path.join(HERE, "out", "banana_for_scale.usdz")
+# Its own folder: everything directly in out/ is a device model, published to the flasher.
+OUT = os.path.join(HERE, "out", "extras", "banana_for_scale.usdz")
 APPLE_PATH = os.path.join("Meshtastic", "Resources", "DeviceModels")
 # The logo on the label, from the design repo at a fixed commit, checked against its hash.
 LOGO_URL = ("https://raw.githubusercontent.com/meshtastic/design/"
