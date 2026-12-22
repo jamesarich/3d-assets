@@ -6,12 +6,12 @@
 """Convert the flasher's device USDZ models to GLB.
 
 Each USDZ is a set of triangulated meshes with a UsdPreviewSurface material.
-The GLB keeps the mesh names, the PBR factors, each material's glow, Y up and meters, and carries the
+The GLB keeps the mesh names, the PBR factors, each material's glow and opacity, Y up and meters, and carries the
 layer metadata (copyright, dimensions, source image) in asset.extras. Prims
 with their own translate and scale (the Face anchor and its parts) stay nodes
 with that translation and scale, so apps can pose them; the rest are baked.
 
-usage: usdz2glb.py <in.usdz>... --out <dir>
+usage: usdz2glb.py <in.usdz>... --out <dir> [--static]
 """
 
 import argparse
@@ -29,7 +29,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
 def material_factors(prim):
     mat = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0]
     color, metallic, roughness, name = (0.8, 0.8, 0.8), 0.0, 0.5, "default"
-    emissive = None
+    emissive, opacity = None, 1.0
     if mat:
         name = mat.GetPrim().GetName()
         shader = UsdShade.Shader(mat.GetPrim().GetChild("Surface"))
@@ -42,16 +42,45 @@ def material_factors(prim):
             roughness = float(inputs["roughness"])
         if inputs.get("emissiveColor") is not None:
             emissive = [float(c) for c in inputs["emissiveColor"]]
-    return name, color, metallic, roughness, emissive
+        if inputs.get("opacity") is not None:
+            opacity = float(inputs["opacity"])
+    return name, color, metallic, roughness, emissive, opacity
 
 
-def convert(src: pathlib.Path, dst: pathlib.Path):
+def pack(glb):
+    """Rewrite the binary chunk with 16-bit indices wherever a mesh's vertices fit them."""
+    data, blob = glb.binary_blob(), bytearray()
+    indices = {p.indices for m in glb.meshes for p in m.primitives}
+    # 65535 itself is reserved, so the last usable index is 65534.
+    wide = {p.indices for m in glb.meshes for p in m.primitives
+            if glb.accessors[p.attributes.POSITION].count > 65535}
+    # By view, not accessor: trimesh points accessors with the same bytes at one view.
+    for v, view in enumerate(glb.bufferViews):
+        chunk = data[view.byteOffset:view.byteOffset + view.byteLength]
+        users = [i for i, acc in enumerate(glb.accessors) if acc.bufferView == v]
+        if users and all(i in indices and i not in wide
+                         and glb.accessors[i].componentType == pygltflib.UNSIGNED_INT for i in users):
+            chunk = np.frombuffer(chunk, dtype="<u4").astype("<u2").tobytes()
+            for i in users:
+                glb.accessors[i].componentType = pygltflib.UNSIGNED_SHORT
+        blob += b"\0" * (-len(blob) % 4)
+        view.byteOffset, view.byteLength = len(blob), len(chunk)
+        blob += chunk
+    blob += b"\0" * (-len(blob) % 4)
+    glb.buffers[0].byteLength = len(blob)
+    glb.set_binary_blob(bytes(blob))
+
+
+def convert(src: pathlib.Path, dst: pathlib.Path, static=False):
+    """static bakes every transform, leaves out the parts hidden at scale 0 and joins what shares a
+    material, for an app that shows a poseable model without posing it."""
     stage = Usd.Stage.Open(str(src))
     assert UsdGeom.GetStageUpAxis(stage) == "Y", src
     assert UsdGeom.GetStageMetersPerUnit(stage) == 1.0, src
     scene = trimesh.Scene()
     trs = {}  # node name -> (translation, scale) for prims that keep their own transform
     posed = set()  # their paths: a parent is found by path, since a name can repeat
+    joined = {}  # static only: mesh name -> what goes in it
     baked = set()  # paths of prims with a rotate or matrix: they and all under them are baked
 
     def ancestors(prim):
@@ -66,7 +95,7 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
     def own_trs(prim):
         """The prim's own translate and scale, or None when it is baked into its world matrix:
         it has no transform, one other than translate and scale, or sits under such a prim."""
-        if any(p.GetPath() in baked for p in ancestors(prim)):
+        if static or any(p.GetPath() in baked for p in ancestors(prim)):
             return None
         ops = {op.GetOpType(): op.Get() for op in UsdGeom.Xformable(prim).GetOrderedXformOps()}
         if not ops:
@@ -101,9 +130,11 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
         points = np.array(mesh.GetPointsAttr().Get(), dtype=np.float64)
         xf = UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
         m = np.array(xf, dtype=np.float64).T  # USD is row-vector; trimesh wants column-vector
+        if static and abs(np.linalg.det(m)) < 1e-12:
+            continue
         if mesh.GetOrientationAttr().Get() == "leftHanded":
             faces = faces[:, ::-1]
-        name, color, metallic, roughness, emissive = material_factors(prim)
+        name, color, metallic, roughness, emissive, opacity = material_factors(prim)
         normals = mesh.GetNormalsAttr().Get()
         assert normals is not None and mesh.GetNormalsInterpolation() == "vertex", src
         tm = trimesh.Trimesh(
@@ -114,13 +145,17 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
         tm.visual = trimesh.visual.TextureVisuals(
             material=trimesh.visual.material.PBRMaterial(
                 name=name,
-                baseColorFactor=[*color, 1.0],
+                baseColorFactor=[*color, opacity],
+                alphaMode="BLEND" if opacity < 0.9 else None,  # nearly solid: no sorting
                 metallicFactor=metallic,
                 roughnessFactor=roughness,
                 emissiveFactor=emissive,
             )
         )
-        if own:
+        if static:
+            own_name = prim.GetName() in ("Screen", "Display")  # apps look these up
+            joined.setdefault(prim.GetName() if own_name else f"Part_{name}", []).append(tm)
+        elif own:
             parent = posed_parent(prim)
             trs[prim.GetName()] = own
             posed.add(prim.GetPath())
@@ -128,6 +163,15 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
                                parent_node_name=parent, transform=matrix(*own))
         else:
             scene.add_geometry(tm, node_name=prim.GetName(), geom_name=prim.GetName())
+
+    for name, meshes in joined.items():
+        tm = trimesh.Trimesh(
+            vertices=np.vstack([m.vertices for m in meshes]),
+            faces=np.vstack([m.faces + k for m, k in zip(meshes, np.cumsum([0] + [len(m.vertices) for m in meshes]))]),
+            vertex_normals=np.vstack([m.vertex_normals for m in meshes]), process=False,
+        )
+        tm.visual = trimesh.visual.TextureVisuals(material=meshes[0].visual.material)
+        scene.add_geometry(tm, node_name=name, geom_name=name)
 
     layer = dict(stage.GetRootLayer().customLayerData)
     glb = pygltflib.GLTF2.load_from_bytes(scene.export(file_type="glb", include_normals=True))
@@ -148,6 +192,7 @@ def convert(src: pathlib.Path, dst: pathlib.Path):
     for k, v in layer.items():
         extras[k] = list(v) if isinstance(v, Gf.Vec3f) else v
     glb.asset.extras = extras
+    pack(glb)
     glb.save_binary(str(dst))
     return len(scene.geometry)
 
@@ -156,11 +201,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("inputs", nargs="+", type=pathlib.Path)
     ap.add_argument("--out", required=True, type=pathlib.Path)
+    ap.add_argument("--static", action="store_true", help="bake a poseable model into one mesh for each material")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     for src in args.inputs:
         dst = args.out / (src.stem + ".glb")
-        n = convert(src, dst)
+        n = convert(src, dst, args.static)
         print(f"{src.name} -> {dst.name} ({n} meshes, {dst.stat().st_size} bytes)")
 
 

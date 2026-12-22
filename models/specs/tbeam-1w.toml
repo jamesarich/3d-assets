@@ -8,6 +8,11 @@ height_mm = 133
 depth_mm = 27
 board_mm = 1.6
 scale_by = "width"
+# The drawing is too short for its width: LILYGO's CAD (dimensions/T-Beam-1W.7z in
+# https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series) has the board at 43.07 x 116.75.
+stretch = 1.08
+# The board and the SMA above it, which the published 133 takes in, without the side buttons.
+fit_bbox = [5.9, 0.5, 232.4, 650.8]
 covers = "board with fan and holder; the SMA and antenna are built round"
 source = "https://wiki.lilygo.cc/products/t-beam-series/t-beam-1w/"
 confidence = "vendor"
@@ -21,7 +26,7 @@ h = 3.0
 # upper part, and the 18650 sled over the lower half, with the board showing around both.
 [[block]]
 name = "Fan"
-bbox = [38.0, 120.0, 200.0, 282.0]
+bbox = [40.0, 128.0, 198.0, 274.0]
 h = 12.0
 radius_mm = 2.0
 back = true
@@ -29,7 +34,7 @@ side_color = "#1c1c1c"
 
 [[block]]
 name = "BatterySled"
-bbox = [20.0, 340.0, 218.0, 642.0]
+bbox = [22.0, 369.0, 215.0, 642.0]
 h = 22.0
 radius_mm = 2.0
 back = true
@@ -52,7 +57,7 @@ dome = false
 [[antenna]]
 name = "Antenna"
 start = [194.4, 0.5]
-end = [194.4, -453.5]
+end = [194.4, -409.0]
 radius_mm = 4.33
 tip_radius_mm = 3.03
 material = "whip"

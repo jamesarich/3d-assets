@@ -29,6 +29,8 @@ edge_radius_mm = 3.0
 front_edge_radius_mm = 5.0
 
 [materials]
+# The gold ring on each antenna connector.
+c_f4cd75 = { color = "#f4cd75", roughness = 0.3, metallic = 1.0 }
 # Matte black case and antennas; the drawing's grays darkened to the real finish.
 c_3f3f3f = { color = "#222224", roughness = 0.6 }
 c_2d2d2d = { color = "#161618", roughness = 0.6 }
