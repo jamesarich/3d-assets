@@ -1,0 +1,53 @@
+name: Android XR rooms
+
+# The rooms bake on a GPU for hours, more than a hosted runner can give, so they are built locally
+# and staged as a draft release (environments/android-xr/stage.sh). Pushing the tag lists the
+# staged files in cinema-rooms.json, attaches it and publishes the release.
+on:
+  push:
+    tags: ["xr-rooms-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The staged release's tag, like xr-rooms-v1
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: xr-rooms-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Write the manifest and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find the draft release
+        run: |
+          draft="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")"
+          if [ -z "$draft" ]; then
+            echo "::error::No draft release for $TAG. Stage one with environments/android-xr/stage.sh $TAG."
+            exit 1
+          fi
+      - name: Download the staged rooms
+        run: |
+          mkdir -p rooms
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir rooms --skip-existing
+          rm -f rooms/cinema-rooms.json
+          ls -la rooms
+      - name: Write cinema-rooms.json
+        run: |
+          python3 -I environments/android-xr/manifest.py rooms \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" cinema-rooms.json
+      - name: Attach it and publish
+        run: |
+          gh release upload "$TAG" cinema-rooms.json --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
