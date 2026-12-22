@@ -51,14 +51,18 @@ def pack(glb):
     """Rewrite the binary chunk with 16-bit indices wherever a mesh's vertices fit them."""
     data, blob = glb.binary_blob(), bytearray()
     indices = {p.indices for m in glb.meshes for p in m.primitives}
-    vertices = {p.indices: glb.accessors[p.attributes.POSITION].count for m in glb.meshes for p in m.primitives}
-    for i, acc in enumerate(glb.accessors):
-        view = glb.bufferViews[acc.bufferView]
+    # 65535 itself is reserved, so the last usable index is 65534.
+    wide = {p.indices for m in glb.meshes for p in m.primitives
+            if glb.accessors[p.attributes.POSITION].count > 65535}
+    # By view, not accessor: trimesh points accessors with the same bytes at one view.
+    for v, view in enumerate(glb.bufferViews):
         chunk = data[view.byteOffset:view.byteOffset + view.byteLength]
-        # 65535 itself is reserved, so the last usable index is 65534.
-        if i in indices and acc.componentType == pygltflib.UNSIGNED_INT and vertices[i] <= 65535:
+        users = [i for i, acc in enumerate(glb.accessors) if acc.bufferView == v]
+        if users and all(i in indices and i not in wide
+                         and glb.accessors[i].componentType == pygltflib.UNSIGNED_INT for i in users):
             chunk = np.frombuffer(chunk, dtype="<u4").astype("<u2").tobytes()
-            acc.componentType = pygltflib.UNSIGNED_SHORT
+            for i in users:
+                glb.accessors[i].componentType = pygltflib.UNSIGNED_SHORT
         blob += b"\0" * (-len(blob) % 4)
         view.byteOffset, view.byteLength = len(blob), len(chunk)
         blob += chunk
