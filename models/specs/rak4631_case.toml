@@ -24,6 +24,8 @@ source = "https://www.printables.com/model/1374446-rakwireless-wismesh-pocket-v2
 confidence = "cad"
 
 [materials]
+# The brass SMA connector.
+c_e2d299 = { color = "#e2d299", roughness = 0.3, metallic = 1.0 }
 port   = { color = "#1d1d1f", roughness = 0.6 }
 button = { color = "#2d2d2d", roughness = 0.6 }
 rib    = { color = "#c8cccb", roughness = 0.55 }

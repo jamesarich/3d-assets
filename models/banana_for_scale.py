@@ -21,15 +21,17 @@ The drawing, drawings/banana_icon.svg ("Banana icon" by Keistutis on Openclipart
 rendered without its drop shadow and stood on end, stem up. Its outline is inflated into a round
 banana at real size, and the rendered drawing is laid on its front and back. The front carries an
 oval white label with the Meshtastic logo, like a grocery store sticker; the logo comes from the design repo. It writes
-out/extras/banana_for_scale.usdz, and with --apple also copies it into that Meshtastic-Apple checkout's
-Meshtastic/Resources/DeviceModels, where the app ships it.
+out/extras/banana_for_scale.usdz and .glb, and with --apple also copies the USDZ into that Meshtastic-Apple
+checkout's Meshtastic/Resources/DeviceModels, where the app ships it. Android ships the GLB.
 """
 
 import argparse
 import hashlib
 import io
+import json
 import os
 import shutil
+import struct
 import tempfile
 import urllib.request
 
@@ -54,8 +56,11 @@ LOGO_SHA256 = "f2aa1aa091c8c71f066ac63c2a216ce92d9fb4e7efb640f06cad957dfa27c3e8"
 
 # Tip to the top of the stem, standing up: a medium banana.
 HEIGHT_M = 0.185
-# Pixels between the mesh's inside points, about a millimeter.
+# Pixels between the mesh's inside points, about a millimeter, near the rim where it curves away
+# most. Farther in than RIM, only every COARSEth point each way is kept.
 GRID = 10
+RIM = 30
+COARSE = 3
 # The label, about the size of a real banana sticker: its long side runs along the banana.
 LABEL_LENGTH_M = 0.026
 LABEL_WIDTH_M = 0.017
@@ -158,7 +163,10 @@ def build():
     gy, gx = np.mgrid[GRID / 2:h:GRID, GRID / 2:w:GRID]
     grid = np.column_stack([gy.ravel(), gx.ravel()])
     cells = grid.astype(int)
-    grid = grid[inside[cells[:, 0], cells[:, 1]] > GRID * 0.6]
+    from_edge = inside[cells[:, 0], cells[:, 1]]
+    row, col = np.mgrid[:gy.shape[0], :gy.shape[1]]
+    coarse = ((row % COARSE == 0) & (col % COARSE == 0)).ravel()
+    grid = grid[(from_edge > GRID * 0.6) & (coarse | (from_edge < RIM))]
     points = np.vstack([contour, grid])  # (row, column)
     edge = len(contour)
     triangles = Delaunay(points[:, ::-1]).simplices
@@ -278,6 +286,52 @@ def write(vertices, normals, uvs, faces, texture, out):
         raise SystemExit(f"failed to package {out}")
 
 
+def write_glb(vertices, normals, uvs, faces, texture, out):
+    """The same model as a GLB, for Android, with the texture as a JPEG."""
+    picture = io.BytesIO()
+    # Half size is still five pixels to the millimeter.
+    texture.resize((texture.width // 2, texture.height // 2), Image.LANCZOS).save(picture, "JPEG", quality=90)
+    assert len(vertices) <= 65535, "too many points for 16-bit indices"
+    points = vertices.astype("<f4")
+    # glTF counts v down from the top of the picture, USD up from the bottom.
+    st = np.column_stack([uvs[:, 0], 1 - uvs[:, 1]]).astype("<f4")
+    chunks = [points.tobytes(), normals.astype("<f4").tobytes(), st.tobytes(),
+              faces.astype("<u2").tobytes(), picture.getvalue()]
+    blob, views = b"", []
+    for chunk, target in zip(chunks, (34962, 34962, 34962, 34963, None)):
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(chunk)} | ({"target": target} if target else {}))
+        blob += chunk + b"\0" * (-len(chunk) % 4)
+    count = len(points)
+    gltf = {
+        "asset": {"version": "2.0", "generator": "banana_for_scale.py", "copyright": COPYRIGHT},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"name": "BananaForScale", "mesh": 0}],
+        "meshes": [{"name": "Banana", "primitives": [
+            {"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]}],
+        "materials": [{"name": "Peel", "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 0.5}}],
+        "textures": [{"source": 0, "sampler": 0}],
+        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
+        "images": [{"bufferView": 4, "mimeType": "image/jpeg"}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": count, "type": "VEC3",
+             "min": points.min(axis=0).tolist(), "max": points.max(axis=0).tolist()},
+            {"bufferView": 1, "componentType": 5126, "count": count, "type": "VEC3"},
+            {"bufferView": 2, "componentType": 5126, "count": count, "type": "VEC2"},
+            {"bufferView": 3, "componentType": 5123, "count": faces.size, "type": "SCALAR"},
+        ],
+        "bufferViews": views,
+        "buffers": [{"byteLength": len(blob)}],
+    }
+    text = json.dumps(gltf, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(out, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(text) + len(blob)))
+        f.write(struct.pack("<II", len(text), 0x4E4F534A) + text)
+        f.write(struct.pack("<II", len(blob), 0x004E4942) + blob)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the banana for scale.")
     parser.add_argument("--apple", metavar="CHECKOUT", help="also copy the model into this Meshtastic-Apple checkout")
@@ -290,9 +344,11 @@ def main():
     out = os.path.normpath(OUT)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     write(vertices, normals, uvs, faces, texture, out)
+    glb = os.path.splitext(out)[0] + ".glb"
+    write_glb(vertices, normals, uvs, faces, texture, glb)
     size = (vertices.max(axis=0) - vertices.min(axis=0)) * 1000
     print(f"{out}: {size[0]:.0f} × {size[1]:.0f} × {size[2]:.0f} mm, {len(vertices)} points, "
-          f"{len(faces)} triangles, {os.path.getsize(out) // 1024} KB")
+          f"{len(faces)} triangles, {os.path.getsize(out) // 1024} KB, {os.path.getsize(glb) // 1024} KB as GLB")
     if destination:
         shutil.copy(out, destination)
         print(f"copied to {destination}")

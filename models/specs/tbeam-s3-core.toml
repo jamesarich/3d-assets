@@ -21,6 +21,14 @@ end = [539.58, 425.18]
 radius_mm = 4.33
 tip_radius_mm = 3.03
 
+# The antenna's elbow and the connector it screws onto, lying level with the board.
+[[antenna]]
+name = "Elbow"
+start = [832, 1137]
+end = [545, 1137]
+max_width = 45
+dome = false
+
 [[block]]
 name = "Display"
 bbox = [877.3, 1080.1, 1173.9, 1362.7]

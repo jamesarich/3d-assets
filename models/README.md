@@ -28,6 +28,18 @@ so a device's `images` entry maps to its model by swapping the extension. The
 copyright notice is written into every file's layer metadata, and the GLB
 carries it in `asset.extras`. The license is in [LICENSE-models.md](LICENSE-models.md).
 
+Every mesh is a draw call, so parts that share a material are joined into one mesh named
+`Part_<material>`. `Screen`, `Display` and any part with `Button` in its name stay separate, because
+apps look them up by name, and so does every part of a model with a `[face]`. Faces hidden between
+raised regions or under them are left out, and straight edges carry no extra points.
+
+`usdz2glb.py --static` bakes a posed model such as Chirpy into one mesh for each material, without
+the hidden face parts, for an app that shows it without posing it:
+
+```bash
+uv run --locked models/usdz2glb.py models/out/chirpy.usdz --out <dir> --static
+```
+
 ## Specs
 
 `specs/<svg name>.toml` gives the real size and, optionally, how to build parts.
@@ -129,6 +141,9 @@ Chirpy's face parts, from the expressions in chirpy-vtuber: `BrowL`/`BrowR`,
 turns the brows, a frown flips `MouthLine` with a negative y scale. The LED
 stays `Face_454656`.
 
+A fill color becomes plastic unless it is a gold (`#d8b258`, say), which becomes metal. Cream, white
+and bright yellow stay plastic; give a real metal in one of those colors its own `c_<hex>` entry.
+
 `[materials]` entries take `color`, `roughness`, `metallic`, `opacity` and
 `emissive` (a fraction of the color, so dim viewer lighting can't wash it out).
 An entry named `c_<hex>` overrides the material picked for that fill color.
@@ -167,13 +182,13 @@ buttons). Coordinates are SVG units. See `specs/rak_wismesh_pocket.toml`.
 
 ## Banana for scale
 
-`banana_for_scale.py` builds the banana the Apple app stands beside a model, on
+`banana_for_scale.py` builds the banana the apps stand beside a model, on
 the cinema's stand and in the AR view, at real size. It isn't built from a spec
 and isn't published to the flasher, so it is written to its own folder,
 `out/extras/`, away from the device models in `out/`.
 
 ```bash
-uv run --locked models/banana_for_scale.py                               # writes out/extras/banana_for_scale.usdz
+uv run --locked models/banana_for_scale.py                               # writes out/extras/banana_for_scale.usdz and .glb
 uv run --locked models/banana_for_scale.py --apple ../Meshtastic-Apple   # and copies it into the app
 ```
 

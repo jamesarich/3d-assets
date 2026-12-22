@@ -40,8 +40,10 @@ import mapbox_earcut
 import numpy as np
 import shapely
 import shapely.affinity
+import shapely.prepared
 import trimesh
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdUtils
+from scipy.sparse import coo_matrix
 from scipy.spatial import Delaunay
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
@@ -60,9 +62,16 @@ AUTO_LAYER_MM = 0.3      # relief of color regions on the face in auto mode
 SCREEN_MM = 0.1          # thickness of the Screen part over the drawn display
 PANELS = ("oled", "tft", "eink")
 TFT_BLEED = 0.04         # share of its backlight a TFT lets through a black frame
+SCREEN_GLOSS = 0.15      # roughness of the glass over an OLED or TFT; e-paper stays matte
 FRONTLIGHT = 0.15        # share of its frontlight e-paper sends back
 SAMPLE_MM = 0.5          # target spacing of points along curves
 SIMPLIFY_MM = 0.05       # outline simplification tolerance
+SMOOTH_DEG = 35          # faces meeting at less than this shade as one curved surface
+FLAT_MM = 0.005          # how far a dropped vertex may sit off the line between its neighbors
+SLIVER_MM = 0.03         # color regions narrower than this are gaps between drawn shapes
+LINE_MM = 0.3            # width of a drawn outline
+STUB_MM = 0.6            # loose bits of outline narrower than this are what a cut left behind
+OWN_PARTS = re.compile("Screen|Display|.*Button.*")  # parts apps look up by name, so never merged
 
 
 # --- SVG reading --------------------------------------------------------------
@@ -206,6 +215,118 @@ def extrude(geom, z0, h):
     return meshes
 
 
+def ground(parts, z, h):
+    """Where the parts built so far have a surface for a layer from z to z + h to lie on."""
+    tops = []
+    for meshes, _, _ in parts.values():
+        for m in meshes:
+            t = m.triangles
+            lo, hi = t[:, :, 2].min(axis=1), t[:, :, 2].max(axis=1)
+            under = (m.face_normals[:, 2] > 0.5) & (lo > z - 0.02) & (hi < z + h + 0.02)
+            tops += [Polygon(c) for c in t[under][:, :, :2]]
+    return unary_union(tops)
+
+
+def layer(geom, z0, h, cover, under):
+    """A raised color region without the faces nobody can see: its underside where it lies on
+    under, and the sides that run all along another region of cover."""
+    near = shapely.prepared.prep(cover)
+    verts, faces, n = [], [], 0
+    for p in polygons(geom.difference(under.buffer(SLIVER_MM)).buffer(-SLIVER_MM / 2).buffer(SLIVER_MM / 2)):
+        if p.area < 1e-4:
+            continue
+        flat, tris = trimesh.creation.triangulate_polygon(orient(p), engine="earcut")
+        a, b, c = flat[tris[:, 0]], flat[tris[:, 1]], flat[tris[:, 2]]
+        area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+        verts.append(np.column_stack([flat, np.full(len(flat), z0)]))
+        faces.append((tris[:, ::-1] if area.sum() > 0 else tris) + n)
+        n += len(flat)
+    for p in polygons(geom):
+        p = orient(p)
+        rings = [np.asarray(r.coords)[:-1] for r in (p.exterior, *p.interiors)]
+        pts = np.vstack(rings)
+        ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
+        top = mapbox_earcut.triangulate_float64(pts, ends).reshape(-1, 3)
+        a, b, c = pts[top[:, 0]], pts[top[:, 1]], pts[top[:, 2]]
+        area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+        top = top if area.sum() > 0 else top[:, ::-1]
+        verts.append(np.column_stack([pts, np.full(len(pts), z0 + h)]))
+        faces.append(top[np.abs(area) > 1e-9] + n)
+        n += len(pts)
+        for ring in rings:
+            nxt = np.roll(ring, -1, axis=0)
+            d = nxt - ring
+            length = np.linalg.norm(d, axis=1)
+            keep = length > 1e-9
+            # The region is on the left of its rings, so out is to the right.
+            out = np.column_stack([d[:, 1], -d[:, 0]]) / np.maximum(length, 1e-9)[:, None] * 0.01
+            for i in np.nonzero(keep)[0]:
+                inset = min(0.05, 0.02 / length[i])
+                if near.contains(LineString([ring[i] + d[i] * t + out[i] for t in (inset, 1 - inset)])):
+                    keep[i] = False
+            i = np.nonzero(keep)[0]
+            j = (i + 1) % len(ring)
+            m = len(ring)
+            verts += [np.column_stack([ring, np.full(m, z0)]), np.column_stack([ring, np.full(m, z0 + h)])]
+            faces.append(np.vstack([np.column_stack([i, j, j + m]), np.column_stack([i, j + m, i + m])]) + n)
+            n += 2 * m
+    if not faces:
+        return []
+    return [trimesh.Trimesh(np.vstack(verts), np.vstack(faces), process=False)]
+
+
+def straight(rings, tol=FLAT_MM):
+    """Which of the points shared by a stack of matching rings to keep: every one that some ring
+    needs to stay within tol of its curve. A straight run keeps its two ends and the points next
+    to them, so the rounding at a corner doesn't shade the whole side."""
+    stack = np.stack(rings, axis=1)  # point, ring, xy
+    n = len(stack)
+    keep = np.zeros(n, dtype=bool)
+    keep[0] = True
+    start = 0
+    while start < n:
+        end = start + 1
+        while end < n:
+            a, b = stack[start], stack[(end + 1) % n]
+            mid = stack[start + 1:end + 1]
+            d = b - a
+            length = np.maximum(np.linalg.norm(d, axis=1), 1e-12)
+            off = np.abs(d[:, 0] * (mid[..., 1] - a[:, 1]) - d[:, 1] * (mid[..., 0] - a[:, 0])) / length
+            if off.max() > tol:
+                break
+            end += 1
+        if end < n:
+            keep[end] = True
+        if end - start > 3:
+            keep[[start + 1, end - 1]] = True
+        start = end
+    return keep
+
+
+def shaded(mesh, angle=SMOOTH_DEG):
+    """The mesh with a normal for every corner, averaged over the faces around it that turn less
+    than angle from its own and weighted by their area, so flat faces stay flat beside rounded
+    edges. Corners with the same position and normal share one vertex."""
+    v, inv = np.unique(np.round(mesh.vertices, 6), axis=0, return_inverse=True)
+    f = inv.reshape(-1)[mesh.faces]
+    cross = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    area = np.linalg.norm(cross, axis=1)
+    longest = np.max([np.linalg.norm(v[f[:, i]] - v[f[:, i - 1]], axis=1) for i in range(3)], axis=0)
+    ok = area > 1e-7 * np.maximum(longest, 1e-9)  # no height: nothing to see, and no direction
+    f, cross, area = f[ok], cross[ok], area[ok]
+    unit = cross / area[:, None]
+    corner, face = f.reshape(-1), np.repeat(np.arange(len(f)), 3)
+    around = coo_matrix((np.ones(len(corner)), (corner, face)), shape=(len(v), len(f))).tocsr()
+    pairs = around[corner].tocoo()  # every corner with every face at its vertex
+    same = (unit[face[pairs.row]] * unit[pairs.col]).sum(axis=1) > math.cos(math.radians(angle))
+    row, col = pairs.row[same], pairs.col[same]
+    normal = np.column_stack([np.bincount(row, cross[col, k], len(corner)) for k in range(3)])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    key = np.column_stack([corner, np.round(normal, 3)])
+    _, first, index = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    return v[corner[first]], normal[first], index.reshape(-1, 3)
+
+
 def solid_mesh(sd, depth):
     """A block placed in mm: x from the device's center line, y up from its
     bottom, z out of the front with 0 the middle of the body (the front face is
@@ -298,6 +419,8 @@ def rounded_extrude(geom, z0, h, r, rf=None, segs=6):
             # Start each ring at the point closest to the previous ring's start.
             k = int(np.argmin(np.linalg.norm(rings[i] - rings[i - 1][0], axis=1)))
             rings[i] = np.roll(rings[i], -k, axis=0)
+        keep = straight(rings)
+        rings, n = [rg[keep] for rg in rings], int(keep.sum())
         verts = np.vstack([np.column_stack([rg, np.full(n, z)]) for rg, (_, z) in zip(rings, levels)])
         faces = []
         for i in range(len(rings) - 1):
@@ -324,12 +447,18 @@ def cap(ring, up):
     return (tris if ccw == up else tris[:, ::-1]).tolist()
 
 
-def fine_mesh(p, step):
-    """Triangles filling polygon p with points about step apart, facing +z."""
+def fine_mesh(p, step, flat_from=None):
+    """Triangles filling polygon p with points about step apart, facing +z. Points further than
+    flat_from inside its edge are spaced wider."""
     edge = np.vstack([np.asarray(shapely.segmentize(r, step).coords)[:-1] for r in [p.exterior, *p.interiors]])
     x0, y0, x1, y1 = p.bounds
     gx, gy = np.meshgrid(np.arange(x0, x1, step), np.arange(y0, y1, step))
     grid = np.column_stack([gx.ravel(), gy.ravel()])
+    if flat_from is not None:
+        # Past the round edge the surface is nearly flat, so every third point each way is plenty.
+        ix, iy = np.meshgrid(np.arange(gx.shape[1]), np.arange(gx.shape[0]))
+        coarse = (ix.ravel() % 3 == 0) & (iy.ravel() % 3 == 0)
+        grid = grid[coarse | (shapely.distance(shapely.points(grid), p.boundary) < flat_from)]
     grid = grid[shapely.contains_xy(p, grid[:, 0], grid[:, 1])]
     grid = grid[shapely.distance(shapely.points(grid), p.boundary) > step / 2]
     pts = np.vstack([edge, grid])
@@ -356,14 +485,14 @@ def puffed(geom, zc, radius, dome):
     for p in polygons(geom):
         if p.area < 1e-2:
             continue
-        pts, tri = fine_mesh(p, step)
+        pts, tri = fine_mesh(p, step, flat_from=radius * 1.2)
         h = puff_height(shapely.distance(shapely.points(pts), p.boundary), radius, dome)
         verts = np.vstack([np.column_stack([pts, zc + h]), np.column_stack([pts, zc - h])])
         meshes.append(trimesh.Trimesh(verts, np.vstack([tri, tri[:, ::-1] + len(pts)]), process=False))
     return meshes
 
 
-def draped(geom, holder, zc, radius, dome, step=0.1, lift=0.1):
+def draped(geom, holder, zc, radius, dome, step=0.25, lift=0.1):
     """Face detail laid just over the front of the puffed region holder."""
     meshes = []
     for p in polygons(geom):
@@ -401,10 +530,12 @@ def linear_rgb(h):
 
 
 def auto_material(hexcolor):
-    """Plastic by default; gold and pale yellow fills read as metal."""
+    """Plastic by default; gold fills read as metal. Cream, white and bright yellow are plastic or ink."""
     r, g, b = hex_rgb(hexcolor)
-    hue, light, sat = colorsys.rgb_to_hls(r, g, b)
-    metal = 0.08 <= hue <= 0.17 and sat > 0.35 and light > 0.4
+    hue = colorsys.rgb_to_hsv(r, g, b)[0]
+    value = max(r, g, b)
+    sat = (value - min(r, g, b)) / value if value else 0
+    metal = 0.09 <= hue <= 0.15 and 0.35 <= sat <= 0.85 and 0.64 <= value <= 0.94
     return {"color": hexcolor, "roughness": 0.3 if metal else 0.55, "metallic": 1.0 if metal else 0.0}
 
 
@@ -463,17 +594,21 @@ def build(spec, svg_path):
         e.poly = element_polygon(e, SAMPLE_MM / guess, SIMPLIFY_MM / guess)
     elements = [e for e in elements if e.poly is not None]
 
-    # Drop stray marks that sit apart from the device (tiny islands).
-    islands = polygons(unary_union([e.poly for e in elements if e.solid]))
-    largest = max(p.area for p in islands)
-    keep = unary_union([Polygon(p.exterior) for p in islands if p.area >= 0.01 * largest])
+    # Drop stray marks that sit apart from the device (tiny islands). Small shapes with only a drawn
+    # line between them and the device, such as side buttons, stay: the line isn't in their polygons.
+    def islands_over(gap):
+        islands = polygons(unary_union([e.poly for e in elements if e.solid]).buffer(gap))
+        largest = max(p.area for p in islands)
+        return unary_union([Polygon(p.exterior) for p in islands if p.area >= 0.01 * largest])
+
+    device, keep = islands_over(0), islands_over(LINE_MM / 2 / guess)
     stray = [e for e in elements if not e.poly.intersects(keep)]
     elements = [e for e in elements if e.poly.intersects(keep)]
 
     # Region the real dimensions refer to.
     fit = size.get("fit", "drawn")
     if fit == "drawn":
-        fit_els = [e for e in elements if e.solid]
+        fit_els = [e for e in elements if e.solid and e.poly.intersects(device)]
     elif fit.startswith("class:"):
         fit_els = [e for e in elements if fit[6:] in e.cls.split()]
     else:
@@ -542,11 +677,19 @@ def build(spec, svg_path):
             sys.exit(f"material '{name_or_auto}' is not defined in [materials]")
         return name_or_auto
 
-    parts = {}  # name -> (meshes, material, smooth)
+    parts = {}  # name -> (meshes, material, smooth); smooth "all" averages every normal, however sharp the turn
 
     def add(name, meshes, mat, smooth=False):
         if meshes:
             parts.setdefault(prim_name(name), ([], mat, smooth))[0].extend(meshes)
+
+    layers = []  # color regions on the front: (name, geom, z, material), built once all are known
+
+    def add_layer(name, g, z, mat):
+        g = unary_union([p for p in polygons(g) if not p.buffer(-SLIVER_MM / 2).is_empty])
+        if not g.is_empty:
+            layers.append((name, g, z, mat))
+            parts.setdefault(prim_name(name), ([], mat, False))  # keeps the drawing's order
 
     front = depth / 2
     matched, leftover = {}, []
@@ -647,6 +790,7 @@ def build(spec, svg_path):
                 t_end = pts[-1][0]
                 pts = [(t, r) for t, r in pts if t <= t_end - r_end] or pts[:1]
                 pts += [(t_end - r_end + r_end * math.sin(a), r_end * math.cos(a)) for a in np.linspace(0, math.pi / 2, 10)]
+            pts = list(LineString(pts).simplify(0.02).coords)
             line = [(0.0, pts[0][0])] + [(r, t) for t, r in pts] + [(0.0, pts[-1][0])]
             m = trimesh.creation.revolve(np.array(line), sections=int(an.get("sections", 40)))
             m.apply_transform(rot)
@@ -665,7 +809,7 @@ def build(spec, svg_path):
         zc = float(tb.get("z_mm", 0))
         # Open-ended sides: a capped cylinder's rim normals average with the
         # cap and shade as a dark ring at every joint.
-        n = 24
+        n = 16
         ang = np.linspace(0, 2 * math.pi, n, endpoint=False)
         meshes = []
         for (ax, ay), (bx_, by) in zip(pts, pts[1:]):
@@ -677,7 +821,7 @@ def build(spec, svg_path):
             meshes.append(trimesh.Trimesh(np.vstack([a + ring, b + ring]), faces, process=False))
         # A ball at every point rounds the joints and both ends.
         for x, y in pts:
-            ball = trimesh.creation.uv_sphere(radius=r, count=[12, 24])
+            ball = trimesh.creation.uv_sphere(radius=r, count=[8, 16])
             ball.apply_translation([x, y, zc])
             meshes.append(ball)
         if tb.get("material"):
@@ -693,7 +837,7 @@ def build(spec, svg_path):
         """A sphere at a point in SVG units, for a knob the drawing shows flat.
         Replaces the drawing inside cut_bbox, or inside its own outline."""
         x, y = to_mm(*bl["center"])
-        ball = trimesh.creation.uv_sphere(radius=float(bl["radius_mm"]), count=[24, 48])
+        ball = trimesh.creation.uv_sphere(radius=float(bl["radius_mm"]), count=[16, 32])
         ball.apply_translation([x, y, float(bl.get("z_mm", 0))])
         mat = "c_" + bl["color"].lstrip("#").lower()
         materials.setdefault(mat, auto_material(bl["color"]))
@@ -753,6 +897,9 @@ def build(spec, svg_path):
             if not has_body:
                 outline = unary_union([e.poly for e in solid])
                 outline = mm_geom(unary_union([Polygon(p.exterior) for p in polygons(outline)]))
+                # Join what only a drawn line separates.
+                gap = LINE_MM / 2 + 0.01
+                outline = unary_union([outline, outline.buffer(gap, join_style=2).buffer(-gap, join_style=2)])
                 if size.get("clean_body_mm"):
                     # Replace the body with a rounded rectangle fitted to it, so legs and antennas drawn
                     # across its edge leave no stubs, steps or dents in the rim.
@@ -773,7 +920,9 @@ def build(spec, svg_path):
                     materials.setdefault("body", auto_material(size["body_color"]))
                 else:
                     mat = material_for("auto", by_color[dominant][0][0])
-                body = minus(minus(outline, thin_all), hollow_all)
+                whole = [p for p in polygons(minus(minus(outline, thin_all), hollow_all))
+                         if not p.buffer(-STUB_MM / 2).is_empty]
+                body = unary_union(whole)
                 if band is None:
                     add("Body", rounded_extrude(body, -front, depth, edge_r, edge_rf), mat)
                 else:
@@ -782,9 +931,10 @@ def build(spec, svg_path):
                 for g, zc, t, r, tmat, th in thins:
                     if "puff_mm" in th:
                         meshes = puffed(outline.intersection(g), zc, float(th["puff_mm"]), float(th.get("dome", 0)))
-                        add(f"Puff_{tmat}" if tmat else "Puff", meshes, tmat or mat, smooth=True)
+                        add(f"Puff_{tmat}" if tmat else "Puff", meshes, tmat or mat, smooth="all")
                         continue
-                    add(f"Thin_{tmat}" if tmat else "Thin", rounded_extrude(outline.intersection(g), zc - t / 2, t, r), tmat or mat)
+                    add(f"Thin_{tmat}" if tmat else "Thin", rounded_extrude(unary_union([p for p in polygons(outline.intersection(g))
+                                                         if not p.buffer(-STUB_MM / 2).is_empty]), zc - t / 2, t, r), tmat or mat)
             # Components that stand above the face: a block of the given
             # height whose face details sit on its top.
             blocks = []
@@ -818,11 +968,11 @@ def build(spec, svg_path):
                 if flat_front is not None and z == front:
                     g = g.intersection(flat_front)
                 if all_blocks is None:
-                    add(name, extrude(g, z, AUTO_LAYER_MM), mat)
+                    add_layer(name, g, z, mat)
                     return
-                add(name, extrude(g.difference(all_blocks), z, AUTO_LAYER_MM), mat)
+                add_layer(name, g.difference(all_blocks), z, mat)
                 for bg, h in blocks:
-                    add(name, extrude(g.intersection(bg), z + h, AUTO_LAYER_MM), mat)
+                    add_layer(name, g.intersection(bg), z + h, mat)
 
             for color, items in by_color.items():
                 g = minus(mm_geom(unary_union([v for _, v in items])), cut_all)
@@ -837,11 +987,11 @@ def build(spec, svg_path):
                             # Its own part: smoothing is set per part, and flat faces need sharp edges.
                             add("PuffFace_" + color.lstrip("#"), draped(detail, holder, zc,
                                                                   float(th["puff_mm"]), float(th.get("dome", 0))),
-                                material_for("auto", items[0][0]), smooth=True)
+                                material_for("auto", items[0][0]), smooth="all")
                             continue
                         tface = tg.buffer(-tr * 0.9) if tr > 0 else tg
-                        add("Face_" + color.lstrip("#"), extrude(g.intersection(tface), zc + t / 2, AUTO_LAYER_MM),
-                            material_for("auto", items[0][0]))
+                        add_layer("Face_" + color.lstrip("#"), g.intersection(tface), zc + t / 2,
+                                  material_for("auto", items[0][0]))
                     g = minus(g, thin_all)
                 if color == dominant and not has_body and not size.get("body_color"):
                     # The body shows this color; only block tops need it.
@@ -854,7 +1004,16 @@ def build(spec, svg_path):
                     place(name, g, front, mat)
                 else:
                     place(name, g.intersection(band), front, mat)
-                    add(name, extrude(g.difference(band), app_depth / 2, AUTO_LAYER_MM), mat)
+                    add_layer(name, g.difference(band), app_depth / 2, mat)
+
+    for z in sorted({z for _, _, z, _ in layers}):
+        level = [(name, g, mat) for name, g, z_, mat in layers if z_ == z]
+        cover = unary_union([g for _, g, _ in level])
+        under = ground(parts, z, AUTO_LAYER_MM)
+        for name, g, mat in level:
+            add(name, layer(g, z, AUTO_LAYER_MM, cover, under), mat)
+    for name in [n for n, (meshes, _, _) in parts.items() if not meshes]:
+        del parts[name]
 
     for lt in spec.get("lathe", []):
         yb = (base_y - lt["y_bottom"]) * scale
@@ -943,6 +1102,8 @@ def build(spec, svg_path):
         if light and panel != "oled":
             look["glow"] = (light, TFT_BLEED if panel == "tft" else FRONTLIGHT)
         look["display"] = display
+        if panel != "eink":
+            look["roughness"] = SCREEN_GLOSS
         materials["Screen"] = look
         parts["Screen"] = (meshes, "Screen", smooth)
 
@@ -975,6 +1136,19 @@ def build(spec, svg_path):
     if not parts:
         sys.exit(f"{svg_path}: nothing was built")
     return parts, materials, warnings, nodes
+
+
+def merged(parts, nodes):
+    """name -> ([(points, normals, faces)], material): one mesh for each material, since every mesh
+    is a draw call. Parts an app looks up by name stay their own, and so does every part of a
+    character with a poseable face, which gets animated part by part."""
+    out = {}
+    for name, (meshes, mat, smooth) in parts.items():
+        mesh = trimesh.util.concatenate(meshes)
+        surface = (mesh.vertices, mesh.vertex_normals, mesh.faces) if smooth == "all" else shaded(mesh)
+        own = nodes or OWN_PARTS.fullmatch(name)
+        out.setdefault(name if own else prim_name("Part_" + mat), ([], mat))[0].append(surface)
+    return out
 
 
 def write_usdz(parts, materials, out, root_name, meta, nodes=None):
@@ -1031,22 +1205,21 @@ def write_usdz(parts, materials, out, root_name, meta, nodes=None):
             if name not in parts:
                 place(UsdGeom.Xform.Define(stage, path_of(name)), name)
 
-        for name, (meshes, mat, smooth) in parts.items():
-            mesh = trimesh.util.concatenate(meshes)
-            if not smooth:
-                # Split vertices only along sharp edges so extrusions keep crisp
-                # corners without tripling the vertex count.
-                mesh = mesh.smooth_shaded
-            normals = mesh.vertex_normals
+        for name, (surfaces, mat) in merged(parts, nodes).items():
+            starts = np.cumsum([0] + [len(v) for v, _, _ in surfaces])
+            points = np.vstack([v for v, _, _ in surfaces])
+            normals = np.vstack([n for _, n, _ in surfaces])
+            faces = np.vstack([f + k for (_, _, f), k in zip(surfaces, starts)])
+            lo, hi = points.min(axis=0), points.max(axis=0)
             g = UsdGeom.Mesh.Define(stage, path_of(name))
             place(g, name)
-            g.CreatePointsAttr((mesh.vertices * mm).astype(np.float32))
-            g.CreateFaceVertexCountsAttr(np.full(len(mesh.faces), 3, dtype=np.int32))
-            g.CreateFaceVertexIndicesAttr(mesh.faces.flatten().astype(np.int32))
+            g.CreatePointsAttr((points * mm).astype(np.float32))
+            g.CreateFaceVertexCountsAttr(np.full(len(faces), 3, dtype=np.int32))
+            g.CreateFaceVertexIndicesAttr(faces.flatten().astype(np.int32))
             g.CreateNormalsAttr(np.asarray(normals, dtype=np.float32))
             g.SetNormalsInterpolation(UsdGeom.Tokens.vertex)
             g.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
-            g.CreateExtentAttr([Gf.Vec3f(*(mesh.bounds[0] * mm)), Gf.Vec3f(*(mesh.bounds[1] * mm))])
+            g.CreateExtentAttr([Gf.Vec3f(*(lo * mm)), Gf.Vec3f(*(hi * mm))])
             UsdShade.MaterialBindingAPI.Apply(g.GetPrim()).Bind(mat_prims[mat])
 
         layer.Save()

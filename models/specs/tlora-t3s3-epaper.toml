@@ -21,6 +21,14 @@ end = [1318.50, 263.94]
 radius_mm = 2.9
 tip_radius_mm = 2.03
 
+# The brass connector between the board and the antenna, its steps measured from the drawing.
+[[antenna]]
+name = "Connector"
+start = [1318.50, 870]
+end = [1318.50, 746.54]
+max_width = 60
+dome = false
+
 [[block]]
 name = "Display"
 bbox = [645.3, 865.2, 1542.8, 1306.3]
