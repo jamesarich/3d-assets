@@ -252,9 +252,9 @@ def build_core():
     trim = steel("LiftTrim", (0.3, 0.31, 0.33), 0.35)
     y = -BACK
     box("Core", (2 * SIDE + 0.4, 0.3, CEILING + 0.6), (0, y - 0.15, (CEILING + 0.6) / 2), wall)
-    # Two leaves meeting at the middle, between the jambs' inner faces at +-0.505.
-    for x in (-0.2375, 0.2375):
-        box("LiftDoor", (0.475, 0.04, 2.15), (x, y + 0.02, 1.075), door)
+    # Two leaves meeting at the middle and filling the opening to the jambs' inner faces at +-0.505.
+    for x in (-0.2525, 0.2525):
+        box("LiftDoor", (0.505, 0.04, 2.15), (x, y + 0.02, 1.075), door)
     box("LiftFrame", (1.1, 0.05, 0.08), (0, y + 0.03, 2.19), trim)
     for x in (-0.53, 0.53):
         box("LiftJamb", (0.05, 0.05, 2.2), (x, y + 0.03, 1.1), trim)
