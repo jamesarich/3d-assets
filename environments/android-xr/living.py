@@ -257,6 +257,9 @@ def animate(parts, path):
             for k, name in enumerate(p.frames):
                 shown = [float(i % n == k) for i in range(repeats * n + 1) for _ in range(3)]
                 channel(name, "scale", times, shown, "VEC3", 3, "STEP")
+                if k:
+                    # Hidden at rest too: where nothing plays the animation, one frame shows, not all.
+                    gltf["nodes"][node_index[name]]["scale"] = [0.0, 0.0, 0.0]
     gltf.setdefault("animations", []).append({"name": "living", "samplers": samplers, "channels": channels})
     gltf["buffers"][0]["byteLength"] = len(blob)
     text = json.dumps(gltf, separators=(",", ":")).encode()

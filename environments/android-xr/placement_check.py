@@ -163,6 +163,7 @@ def rect(name, center, right, up, front, w, h, mat, edge=None, thickness=0.01):
     if edge is not None:
         o = bpy.data.objects.new(name + "Edge", mesh.copy())
         o.matrix_world = basis
+        o.data.materials.clear()  # the copy brings the fill's
         o.data.materials.append(edge)
         wf = o.modifiers.new("wire", "WIREFRAME")
         wf.thickness = thickness

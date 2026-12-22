@@ -41,9 +41,11 @@ def sha256(path):
 
 
 def rooms(folder):
+    """Every room with any file here, so manifest() stops on an incomplete one."""
     names = sorted(os.listdir(folder))
-    ids = [n[: -len(".glb")] for n in names if n.endswith(".glb") and not n.endswith("_props.glb")]
-    return [i for i in ids if f"{i}_ibl.zip" in names]
+    ids = {n[: -len("_ibl.zip")] for n in names if n.endswith("_ibl.zip")}
+    ids |= {n[: -len(".glb")] for n in names if n.endswith(".glb") and not n.endswith("_props.glb")}
+    return sorted(ids)
 
 
 def manifest(folder, base):

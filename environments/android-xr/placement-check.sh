@@ -26,6 +26,8 @@ for room in "$@"; do
 	props=()
 	[ -s "$ROOMS/${room}_props.glb" ] && props=(--props "$ROOMS/${room}_props.glb")
 	for mode in apple app; do
+		# Gone before the render, so a failed one can't leave an old picture in the contact sheet.
+		rm -f "$OUT/$mode/$room-seat.png" "$OUT/$mode/$room-overview.png"
 		"$BLENDER" -b --factory-startup --python-exit-code 1 -P "$HERE/placement_check.py" -- \
 			--room "$dec" --anchors "$ANCHORS/${room}_anchors.json" --out "$OUT/$mode/$room" --mode "$mode" --chirpy "${props[@]}" \
 			>"$OUT/logs/$room-$mode.log" 2>&1 || { echo "FAILED $room $mode (see $OUT/logs/$room-$mode.log)"; continue; }
@@ -35,7 +37,12 @@ done
 
 for mode in apple app; do
 	for cam in seat overview; do
-		magick montage "$OUT/$mode"/*-"$cam".png \
+		shots=()
+		for room in "$@"; do
+			[ -s "$OUT/$mode/$room-$cam.png" ] && shots+=("$OUT/$mode/$room-$cam.png")
+		done
+		[ ${#shots[@]} -gt 0 ] || { echo "no $mode $cam renders"; continue; }
+		magick montage "${shots[@]}" \
 			-tile 3x -geometry 640x360+4+4 -background '#222' "$OUT/contact-$mode-$cam.png"
 		echo "contact sheet $OUT/contact-$mode-$cam.png"
 	done

@@ -45,6 +45,30 @@ GLTF_OK = {
 # 1 m, and nothing above 0.9 m within 1.5 m. Floor-level geometry is left out.
 NEAR_M, BAND_M, BAND_TOP_M, FLOOR_M = 1.0, 1.5, 0.9, 0.05
 
+
+def reach(corners, bottom):
+    """How near the seat's vertical axis the part of a triangle above `bottom` comes, in meters."""
+    above = []
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        if a.z > bottom:
+            above.append((a.x, a.y))
+        if (a.z > bottom) != (b.z > bottom):
+            p = a.lerp(b, (bottom - a.z) / (b.z - a.z))
+            above.append((p.x, p.y))
+    if not above:
+        return math.inf
+    nearest, sides = math.inf, set()
+    for (ax, ay), (bx, by) in zip(above, above[1:] + above[:1]):
+        dx, dy = bx - ax, by - ay
+        length = dx * dx + dy * dy
+        t = min(1.0, max(0.0, -(ax * dx + ay * dy) / length)) if length else 0.0
+        nearest = min(nearest, math.hypot(ax + t * dx, ay + t * dy))
+        sides.add((ax * by - ay * bx) > 0)
+    area = sum(ax * by - ay * bx for (ax, ay), (bx, by) in zip(above, above[1:] + above[:1]))
+    # On the same side of every edge, the axis runs through the face.
+    return 0.0 if abs(area) > 1e-9 and len(sides) == 1 else nearest
+
+
 meshes = [o for o in scene.objects if o.type == "MESH" and o not in prop_objects]
 deps = bpy.context.evaluated_depsgraph_get()
 verts = tris = 0
@@ -55,10 +79,10 @@ for o in meshes:
     verts += len(m.vertices)
     tris += len(m.loop_triangles)
     world = o.matrix_world
-    for v in m.vertices:
-        p = world @ v.co
-        r = math.hypot(p.x, p.y)
-        if p.z > FLOOR_M and (r < NEAR_M or (r < BAND_M and p.z > BAND_TOP_M)):
+    points = [world @ v.co for v in m.vertices]
+    for tri in m.loop_triangles:
+        corners = [points[i] for i in tri.vertices]
+        if reach(corners, FLOOR_M) < NEAR_M or reach(corners, BAND_TOP_M) < BAND_M:
             clearance[o.name] += 1
     o.evaluated_get(deps).to_mesh_clear()
 
@@ -79,7 +103,7 @@ for name, extra in sorted(procedural.items()):
     print("XR   proc", name, ",".join(extra))
 print("XR meshes without UVs", len(no_uv), no_uv[:15])
 for name, count in clearance.most_common(15):
-    print("XR WARNING clearance", name, count, "verts inside the seat's 1 m / 1.5 m above 0.9 m bands")
+    print("XR WARNING clearance", name, count, "faces inside the seat's 1 m / 1.5 m above 0.9 m bands")
 if "--anchors" in args:
     anchors_path = args[args.index("--anchors") + 1]
     data = {}

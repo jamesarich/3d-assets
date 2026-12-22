@@ -22,7 +22,8 @@ args = sys.argv[sys.argv.index("--") + 1 :]
 dx, dy, anchors = float(args[0]), float(args[1]), args[2]
 
 for o in bpy.context.scene.objects:
-    if o.parent is None:
+    # The seat's camera stays at the origin: the room's light is captured from it.
+    if o.parent is None and o != bpy.context.scene.camera:
         o.location -= Vector((dx, dy, 0))
 bpy.ops.wm.save_mainfile()
 

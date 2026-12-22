@@ -23,7 +23,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SCENES="$(cd "$HERE/.." && pwd)"
 OUT="${XR_OUT:-$SCENES/out/android-xr}"
 BLENDER="${BLENDER:-$(command -v blender || echo /Applications/Blender.app/Contents/MacOS/Blender)}"
-CMGEN="${FILAMENT_BIN:+$FILAMENT_BIN/}cmgen"
+# Absolute, since the light step runs from its own folder.
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+CMGEN=cmgen
+if [ -n "${FILAMENT_BIN:-}" ]; then CMGEN="$(cd "$FILAMENT_BIN" && pwd)/cmgen"; fi
 # Pinned so a new release can't quietly change the pack.
 GT="npx -y @gltf-transform/cli@4.5.1"
 LIGHTMAP="${XR_LIGHTMAP:-8192}"
@@ -135,8 +139,12 @@ stars() {
 # The globe's ground, city lights and clouds, as space_cupola_earth_<part>.png beside the room.
 # Without the ground the app draws no globe.
 earth_textures() {
-	[ -s "$SCENES/out/space_earth_ground.png" ] ||
+	local part
+	for part in ground lights clouds; do
+		[ -s "$SCENES/out/space_earth_$part.png" ] && continue
 		uv run --quiet --with pillow==13.0.0 --with numpy==2.5.4 python "$SCENES/earth_textures.py"
+		break
+	done
 	for part in ground lights clouds; do
 		cp "$SCENES/out/space_earth_$part.png" "$OUT/rooms/space_cupola_earth_$part.png"
 	done

@@ -63,7 +63,7 @@ The build keeps to what Google asks of an environment:
 
 The lighthouse's lens turns and the castle's brazier burns. Each is a glTF animation named `living` in the room's glb: the lens a node that turns once in 30 seconds, the flames a flipbook of 32 frames at 12 a second. They are kept out of the room's baked image, so they don't smear it.
 
-SceneCore's public API can't play an animation in an environment's glb, so the app plays `<room>_props.glb` instead, a model of its own at the room's origin.
+SceneCore's public API can't play an animation in an environment's glb, so the app plays `<room>_props.glb` instead, a model of its own at the room's origin. At rest the environment shows one frame of the flames.
 
 ## What it needs
 
