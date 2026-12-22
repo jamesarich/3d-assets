@@ -60,6 +60,8 @@ layer. Optional `[size]` keys:
 
 - `fit_bbox = [x0, y0, x1, y1]`: the SVG region the dimensions refer to, when the
   drawing includes more than the device (an antenna drawn out to the side, for example).
+- `stretch`: how many times taller to draw a drawing whose proportions are off, when CAD
+  shows the real ones. Coordinates in the spec stay those of the original drawing.
 - `appendage`: when the drawing is taller than the published height, the extra is
   built thin. `"top"` (default) or `"bottom"` say where it is, `"outside"` makes
   everything outside `fit_bbox` thin, and `"none"` turns this off.

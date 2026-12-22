@@ -1,13 +1,16 @@
 # heltec-v3: Heltec WiFi LoRa 32 V3, the bare board seen from the display side.
 # Size from the datasheet's mechanical drawing (read from a scanned image): https://resource.heltec.cn/download/WiFi_LoRa_32_V3/HTIT-WB32LA_V3(Rev1.1).pdf
-# The PCB thickness isn't published; 1.0 mm is an estimate. The display stands 3.0 mm off the board, an estimate for
-# a small OLED or TFT module on its spacer: the published 10.2 mm takes in parts on the back and connectors; the other parts are built flat on the board.
+# The display stands 5 mm off the board there; the board is 1.6 mm thick, measured off the same drawing. The published
+# 10.2 mm takes in parts on the back; the other parts are built flat on the board.
 [size]
 width_mm = 50.2
 height_mm = 25.5
-depth_mm = 4.0
-board_mm = 1.0
-scale_by = "width"
+depth_mm = 6.6
+board_mm = 1.6
+# The published size is the board, without the USB-C standing past its edge. The drawing's board is 4% long for its
+# height; its pin holes come out 2.54 mm apart, within 1.5%, when the height is matched.
+scale_by = "height"
+fit_bbox = [440.7, 706.4, 1675.3, 1305.0]
 covers = "bare PCB with its display, no headers or antenna"
 source = "https://resource.heltec.cn/download/WiFi_LoRa_32_V3/HTIT-WB32LA_V3(Rev1.1).pdf"
 confidence = "vendor"
@@ -15,7 +18,7 @@ confidence = "vendor"
 [[block]]
 name = "Display"
 bbox = [868.04, 794.98, 1498.24, 1133.48]
-h = 3.0
+h = 5.0
 
 # The display's visible area, for the radio's live screen.
 [screen]

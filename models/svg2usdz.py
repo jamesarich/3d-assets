@@ -573,7 +573,31 @@ def prim_name(s):
 
 # --- build --------------------------------------------------------------------
 
+def stretched(node, k):
+    """A spec with the drawing positions in it moved the way a drawing stretched k times taller is."""
+    if isinstance(node, list):
+        return [stretched(n, k) for n in node]
+    if not isinstance(node, dict):
+        return node
+    out = {}
+    for key, v in node.items():
+        if key == "solid":  # placed in mm, not on the drawing
+            out[key] = v
+        elif key in ("bbox", "cut_bbox", "fit_bbox", "start", "end", "center"):
+            out[key] = [c * k if i % 2 else c for i, c in enumerate(v)]
+        elif key == "points":
+            out[key] = [[x, y * k] for x, y in v]
+        elif key in ("y", "height", "y_bottom", "y_top"):
+            out[key] = v * k
+        else:
+            out[key] = stretched(v, k)
+    return out
+
+
 def build(spec, svg_path):
+    stretch = float(spec["size"].get("stretch", 1))
+    if stretch != 1:
+        spec = stretched(spec, stretch)
     size = spec["size"]
     edge_r = float(size.get("edge_radius_mm", 0))
     edge_rf = float(size.get("front_edge_radius_mm", edge_r))
@@ -593,6 +617,11 @@ def build(spec, svg_path):
     for e in elements:
         e.poly = element_polygon(e, SAMPLE_MM / guess, SIMPLIFY_MM / guess)
     elements = [e for e in elements if e.poly is not None]
+    if stretch != 1:
+        for e in elements:
+            e.poly = shapely.affinity.scale(e.poly, 1, stretch, origin=(0, 0))
+            x0, y0, x1, y1 = e.bbox
+            e.bbox = (x0, y0 * stretch, x1, y1 * stretch)
 
     # Drop stray marks that sit apart from the device (tiny islands). Small shapes with only a drawn
     # line between them and the device, such as side buttons, stay: the line isn't in their polygons.

@@ -17,6 +17,8 @@ width_mm = 100.0
 height_mm = 75.0
 depth_mm = 38.0
 scale_by = "width"
+# The case alone; the antenna is drawn above it.
+fit_bbox = [1.0, 531.5, 639.4, 1014.8]
 covers = "enclosure (Unify Small 100 x 75 x 38 with the TAP lid), excludes antenna"
 source = "https://store.rakwireless.com/products/wismesh-unify-enclosure"
 confidence = "cad"
