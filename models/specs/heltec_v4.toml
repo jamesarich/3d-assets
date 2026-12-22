@@ -10,6 +10,8 @@ board_mm = 1.6
 scale_by = "width"
 # The published size is the board, without the USB-C standing past its edge.
 fit_bbox = [204.4, 356.5, 846.2, 665.3]
+# The drawing is a little short for the published 51.69 x 25.40.
+stretch = 1.02
 covers = "bare PCB with its display, no headers or antenna"
 source = "https://resource.heltec.cn/download/WiFi_LoRa_32_V4/datasheet/WiFi_LoRa_32_V4.3.1_Datasheet.pdf"
 confidence = "vendor"

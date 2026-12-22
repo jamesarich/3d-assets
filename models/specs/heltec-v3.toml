@@ -7,7 +7,7 @@ width_mm = 50.2
 height_mm = 25.5
 depth_mm = 6.6
 board_mm = 1.6
-# The published size is the board, without the USB-C standing past its edge. The drawing's board is 4% long for its
+# The published size is the board, without the USB-C standing past its edge. The drawing's board is 5% long for its
 # height; its pin holes come out 2.54 mm apart, within 1.5%, when the height is matched.
 scale_by = "height"
 fit_bbox = [440.7, 706.4, 1675.3, 1305.0]

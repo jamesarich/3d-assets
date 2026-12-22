@@ -232,7 +232,7 @@ def layer(geom, z0, h, cover, under):
     under, and the sides that run all along another region of cover."""
     near = shapely.prepared.prep(cover)
     verts, faces, n = [], [], 0
-    for p in polygons(geom.difference(under.buffer(SLIVER_MM)).buffer(-SLIVER_MM / 2).buffer(SLIVER_MM / 2)):
+    for p in polygons(geom.difference(under.buffer(SLIVER_MM)).buffer(-SLIVER_MM).buffer(SLIVER_MM)):
         if p.area < 1e-4:
             continue
         flat, tris = trimesh.creation.triangulate_polygon(orient(p), engine="earcut")
@@ -585,7 +585,7 @@ def stretched(node, k):
             out[key] = v
         elif key in ("bbox", "cut_bbox", "fit_bbox", "start", "end", "center"):
             out[key] = [c * k if i % 2 else c for i, c in enumerate(v)]
-        elif key == "points":
+        elif key in ("points", "polygon"):
             out[key] = [[x, y * k] for x, y in v]
         elif key in ("y", "height", "y_bottom", "y_top"):
             out[key] = v * k
