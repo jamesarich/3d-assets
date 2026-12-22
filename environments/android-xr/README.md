@@ -76,7 +76,7 @@ SceneCore's public API can't play an animation in an environment's glb, so the a
 
 `CYCLES_DEVICE` picks the GPU: `METAL` on macOS and `OPTIX` elsewhere unless set, and `CUDA` for an NVIDIA card without OptiX. `XR_LIGHTMAP` and `XR_SAMPLES` change the room image's width and the bake's samples, for a quick look.
 
-On a GTX 1080 the tent takes about an hour: 37 minutes for the bake, 18 for the texture pack, and the rest for the renders at the seat. The other rooms bake in 18 to 31 minutes.
+On an M4 MacBook a room takes 9 to 21 minutes, its view panorama included. On a GTX 1080 it takes about half an hour to an hour, most of it the bake. Two machines can share the rooms: each room's files stand alone, so copy them into one `rooms` folder before `stage.sh`.
 
 ## License
 
