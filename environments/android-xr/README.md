@@ -14,7 +14,7 @@ The rooms are `sar_tent`, `ham_shack`, `fire_lookout`, `castle_tower-gray`, `cas
 
 For each room, in `out/android-xr/rooms`:
 
-- `<room>.glb`: the room as the seat sees it. Everything opaque is one mesh with one baked image, 8192 pixels square, holding the room's light, shadows and textures, so the headset draws it unlit. A dome 150 m out carries the far view: the HDRI, or for a room with glass round it, the panorama its view script renders. Glass stays glass, thin clear panes the environment's light reflects in. The textures are KTX2 (UASTC for the room, ETC1S for the dome) and the meshes are Draco.
+- `<room>.glb`: the room as the seat sees it. Everything opaque is one mesh with one baked image, 8192 pixels square, holding the room's light, shadows and textures, so the headset draws it unlit. A dome 150 m out carries the far view: the HDRI, or for a room with glass round it, the panorama its view script renders. Glass stays glass, thin clear panes the environment's light reflects in, except in the fire lookout and the lighthouse: the app hangs node markers outside their windows, and Android XR hides a panel behind glass. The textures are KTX2 (UASTC for the room, ETC1S for the dome) and the meshes are Draco.
 - `<room>_ibl.zip`: the light the room casts on what the app draws in it, made by Filament's `cmgen` from a render at the seat.
 - `<room>_anchors.json`: where the screen and each board the app draws on sit, in meters from the seat, as the scene script writes it, and `clearance`, whether anything stands within Google's seat limits.
 - `<room>_props.glb`: the room's small moving props (flames, string lights, the lens), each a looping glTF animation in the room's frame, which the app plays beside the room.

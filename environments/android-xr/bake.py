@@ -42,6 +42,8 @@ EYE = Vector((0, 0, 1.15))  # room_base.EYE_HEIGHT: the seat the panorama is ren
 HIDDEN_SHARE = 0.05  # density, against a face square to the seat, for one the seat cannot see
 DOME_RADIUS = 150.0
 PATCH_VERTS = 9500
+# The app hangs panels outside these rooms' windows, and Android XR hides a panel behind any glass.
+OPEN_WINDOWS = {"fire_lookout", "lighthouse"}
 
 
 def see_through(mat):
@@ -496,7 +498,7 @@ print("XR patches", len(patches), "largest", biggest, "verts; dome", len(dome.da
 # Glass stays live: thin PBR panes, alpha-blended, so the environment's IBL puts real reflections
 # on them and the dome shows through. Baking them would freeze one view through the glass.
 panes = []
-if glass:
+if glass and os.path.splitext(os.path.basename(bpy.data.filepath))[0] not in OPEN_WINDOWS:
     clear = bpy.data.materials.new("Glass")
     bsdf = clear.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (0.92, 0.95, 0.97, 1)
